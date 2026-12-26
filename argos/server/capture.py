@@ -149,6 +149,8 @@ class SaveJob:
     extra: dict[str, Any] = field(default_factory=dict)
     #: ``camera.egain_table``: its entry for the frame's gain is the header EGAIN (S42).
     egain_table: dict[str, Any] = field(default_factory=dict)
+    #: ``setup_context``: mount mode and focuser, when the frame arrived.
+    setup: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -210,7 +212,21 @@ def frame_context(job: SaveJob, filter_name: str, readings: dict[str, Any]) -> F
         offset=readings.get("offset"),
         readout_mode=readings.get("readout_mode"),
         filter_name=filter_name,
+        **job.setup,
     )
+
+
+def setup_context(alignment: str | None, focuser: dict[str, Any]) -> dict[str, Any]:
+    """Mount mode and focuser fields of a ``FrameContext``, from the live records.
+
+    A moving focuser has no position to record: the last poll is not where it was.
+    """
+    idle = focuser.get("state") == "idle"
+    return {
+        "mount_mode": alignment,
+        "focus_position": focuser.get("position") if idle else None,
+        "focus_temp": focuser.get("temperature_c"),
+    }
 
 
 def save_frame(job: SaveJob, log: LogFn) -> SaveResult:

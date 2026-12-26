@@ -437,6 +437,8 @@ class SequenceWorker(QThread):
             sky_adu=round(metrics.sky_adu, 1) if metrics else None,
             peak_adu=metrics.peak_adu if metrics else None,
             eccentricity=ecc,
+            interval_s=spec.interval_s,
+            cadence_s=spec.cadence_s,
         )
         self._append_session(start_dt, record)
         return str(path), record

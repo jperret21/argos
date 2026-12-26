@@ -224,22 +224,7 @@ class Telescope:
         except Exception as exc:
             logger.debug("CanMoveAxis query failed (non-fatal): %s", exc)
 
-        # Mount geometry — the Seestar runs either alt-az (native) or EQ
-        # (on a wedge, switched in the Seestar app). Field rotation only
-        # exists in alt-az, so surface which one the firmware reports.
-        try:
-            from alpaca.telescope import AlignmentModes
-
-            mode = self._scope.AlignmentMode
-            self._alignment_mode = {
-                AlignmentModes.algAltAz: "Alt-Az",
-                AlignmentModes.algPolar: "EQ",
-                AlignmentModes.algGermanPolar: "EQ (GEM)",
-            }.get(mode)
-            logger.info("AlignmentMode: %s → %s", mode, self._alignment_mode)
-        except Exception as exc:
-            self._alignment_mode = None
-            logger.debug("AlignmentMode query failed (non-fatal): %s", exc)
+        self.read_alignment_mode()
 
         try:
             name = self._scope.Name or "Unknown"
@@ -262,9 +247,31 @@ class Telescope:
     def is_connected(self) -> bool:
         return self._connected
 
+    def read_alignment_mode(self) -> str | None:
+        """Read the mount geometry from the driver.
+
+        The Seestar runs either alt-az (native) or EQ (on a wedge, switched in the
+        Seestar app). Field rotation only exists in alt-az.
+        """
+        try:
+            from alpaca.telescope import AlignmentModes
+
+            mode = self._scope.AlignmentMode
+            name = {
+                AlignmentModes.algAltAz: "Alt-Az",
+                AlignmentModes.algPolar: "EQ",
+                AlignmentModes.algGermanPolar: "EQ (GEM)",
+            }.get(mode)
+            if name != self._alignment_mode:
+                logger.info("AlignmentMode: %s → %s", mode, name)
+            self._alignment_mode = name
+        except Exception as exc:  # keep the last one: a lost answer is not a change
+            logger.debug("AlignmentMode query failed (non-fatal): %s", exc)
+        return self._alignment_mode
+
     @property
     def alignment_mode(self) -> str | None:
-        """Mount geometry reported at connect: ``"Alt-Az"``, ``"EQ"``,
+        """Mount geometry last read: ``"Alt-Az"``, ``"EQ"``,
         ``"EQ (GEM)"``, or None when the firmware doesn't say."""
         return self._alignment_mode
 

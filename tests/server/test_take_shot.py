@@ -352,6 +352,8 @@ def test_server_take_shot_matches_the_qt_engine(make_client, tmp_path, monkeypat
                       "readout_mode": None},
         path=tmp_path / "qt.fit",
     )  # fmt: skip
+    for key in ("FOCUSPOS", "FOCTEMP", "MNTMODE"):  # added in 0.5.1: the Qt engine has none
+        del server[key]
     _assert_same_header(server, reference)
     for key in ("RA", "DEC", "ALTITUDE", "AZIMUTH", "AIRMASS", "SITELAT", "MOONALT", "TARGRA"):
         assert key in server, key
@@ -742,3 +744,25 @@ def test_a_live_take_shot_says_when_the_frame_differs_from_the_request(science):
         in m
         for m in log_messages(science)
     )
+
+
+def test_the_header_says_the_focus_and_the_mount_mode(science):
+    """What a flat is matched on, and whether the field turned."""
+    focuser = status(science)["focuser"]
+    science.put("/api/observation", json={"object_name": "SS Cyg"}, headers=AUTH)
+    _shot(science, exposure_s=0.05, gain=80)
+    header = _header(_saved(science)[0]["path"])
+    assert header["FOCUSPOS"] == focuser["position"]
+    assert header["FOCTEMP"] == pytest.approx(focuser["temperature_c"], abs=0.01)
+    assert header["MNTMODE"] == "EQ-GEM"  # the simulated mount
+
+
+def test_a_moving_focuser_has_no_position_to_record():
+    from argos.server.capture import setup_context
+
+    record = {"state": "moving", "position": 900, "temperature_c": 12.0}
+    assert setup_context("altaz", record) == {
+        "mount_mode": "altaz",
+        "focus_position": None,
+        "focus_temp": 12.0,
+    }

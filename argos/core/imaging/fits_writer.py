@@ -52,6 +52,8 @@ class FrameContext:
     altitude: float | None = None
     azimuth: float | None = None
     pier_side: str | None = None
+    #: ``"altaz"``, ``"eq"`` or ``"eq_gem"``: whether the field turns during the run.
+    mount_mode: str | None = None
 
     # What the user asked for — may differ from actual pointing after a slew
     target_ra: float | None = None
@@ -64,6 +66,10 @@ class FrameContext:
     egain_table: dict | None = None
     offset: int | None = None
     readout_mode: str | None = None
+
+    # Focuser at the exposure: a flat only fits lights taken at the same focus
+    focus_position: int | None = None
+    focus_temp: float | None = None
 
     # Frame metadata
     object_name: str = ""
@@ -101,6 +107,9 @@ IMAGE_TYPE_MAP = {
     "flat": "Flat Frame",
     "bias": "Bias Frame",
 }
+
+#: ``FrameContext.mount_mode`` → FITS ``MNTMODE``.
+_MOUNT_MODES = {"altaz": "ALTAZ", "eq": "EQ", "eq_gem": "EQ-GEM"}
 
 # Filter name → file-safe abbreviation ("IR-cut" kept for old presets; the
 # Seestar wheel's real slot names — Dark / IR / LP — pass through unchanged).
@@ -187,7 +196,7 @@ class FITSWriter:
         _add_structure_headers(hdr, width, height, image_type)
         _add_timing_headers(hdr, start, mid, exposure_time)
         _add_sensor_headers(hdr, gain, egain, egain_source, ctx)
-        _add_instrument_headers(hdr)
+        _add_instrument_headers(hdr, ctx)
         _add_target_headers(hdr, ctx)
         _add_pointing_headers(hdr, ctx)
         _add_sky_headers(hdr, airmass, moon)
@@ -419,7 +428,7 @@ def _add_sensor_headers(
         hdr["READOUTM"] = (str(ctx.readout_mode)[:68], "sensor readout mode")
 
 
-def _add_instrument_headers(hdr: fits.Header) -> None:
+def _add_instrument_headers(hdr: fits.Header, ctx: "FrameContext") -> None:
     """Stamp the instrument's physical description from the active profile.
 
     FOCRATIO used to be ``FOCALLEN / 50.0`` — 50 mm being the S50's aperture,
@@ -438,6 +447,10 @@ def _add_instrument_headers(hdr: fits.Header) -> None:
     hdr["BAYERPAT"] = (scope.bayer_pattern, "Bayer color filter pattern")
     hdr["XBAYROFF"] = (0, "Bayer X offset")
     hdr["YBAYROFF"] = (0, "Bayer Y offset")
+    if ctx.focus_position is not None:
+        hdr["FOCUSPOS"] = (int(ctx.focus_position), "[step] focuser position")
+    if ctx.focus_temp is not None:
+        hdr["FOCTEMP"] = (round(float(ctx.focus_temp), 2), "[degC] focuser temperature")
     hdr["EQUINOX"] = (2000.0, "equinox of celestial coordinate system")
     hdr["RADESYS"] = ("ICRS", "celestial coordinate reference system")
 
@@ -465,6 +478,9 @@ def _add_pointing_headers(hdr: fits.Header, ctx: "FrameContext") -> None:
         hdr["AZIMUTH"] = (ctx.azimuth, "[deg] telescope azimuth")
     if ctx.pier_side:
         hdr["PIERSIDE"] = (str(ctx.pier_side)[:8], "side of pier")
+    mode = _MOUNT_MODES.get(ctx.mount_mode or "")
+    if mode:
+        hdr["MNTMODE"] = (mode, "mount mode: ALTAZ (field rotates), EQ, EQ-GEM")
 
 
 def _add_sky_headers(hdr: fits.Header, airmass: float | None, moon: dict) -> None:

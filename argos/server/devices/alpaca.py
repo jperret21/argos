@@ -43,6 +43,9 @@ logger = logging.getLogger(__name__)
 #: Telemetry period for a real mount. Each poll is ~8 Alpaca GETs; the Qt app
 #: polls every 2 s (``POLL_INTERVAL_MS``) and the Seestar copes with that.
 ALPACA_MOUNT_POLL_S = 2.0
+#: The mount mode is read again this often: it is switched in the Seestar app, and it
+#: decides whether the star tracker allows a rotation.
+_ALIGNMENT_READ_S = 30.0
 #: Extra wait after the exposure time before giving up on ImageReady.
 _READY_GRACE_S = 20.0
 _READY_POLL_S = 0.1
@@ -242,8 +245,8 @@ class AlpacaMount:
         #: connecting thread (the site check compares it, wave 2).
         self.driver_site = self._read_driver_site()
         #: AlignmentMode at connect (telescope.py:266-271), as the API names it.
-        mode = getattr(self._scope, "alignment_mode", None)
-        self.alignment = _ALIGNMENTS.get(mode) if isinstance(mode, str) else None
+        self.alignment = _alignment(getattr(self._scope, "alignment_mode", None))
+        self._alignment_read_at = time.monotonic()
         clock = getattr(self._scope, "clock_error_seconds", None)
         self.clock_error_s = float(clock) if isinstance(clock, (int, float)) else None
 
@@ -328,7 +331,16 @@ class AlpacaMount:
             az_deg=pos.azimuth,
             tracking=pos.tracking,
             pier_side=pier,
+            alignment=self._read_alignment(),
         )
+
+    def _read_alignment(self) -> str | None:
+        reader = getattr(self._scope, "read_alignment_mode", None)
+        now = time.monotonic()
+        if reader is not None and now - self._alignment_read_at >= _ALIGNMENT_READ_S:
+            self._alignment_read_at = now
+            self.alignment = _alignment(reader())
+        return self.alignment
 
     def _call(self, fn: Callable[..., object], *args: object) -> None:
         try:
@@ -432,6 +444,10 @@ class AlpacaMount:
 _DRIVE_RATES = {0: "sidereal", 1: "lunar", 2: "solar", 3: "king"}
 #: Telescope.alignment_mode → MountState.alignment.
 _ALIGNMENTS = {"Alt-Az": "altaz", "EQ": "eq", "EQ (GEM)": "eq_gem"}
+
+
+def _alignment(mode: object) -> str | None:
+    return _ALIGNMENTS.get(mode) if isinstance(mode, str) else None
 
 
 class AlpacaFilterWheel:

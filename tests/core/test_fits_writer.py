@@ -305,3 +305,17 @@ def test_rdnoise_names_the_observers_photon_transfer_file_s73(tmp_path: Path, mo
     assert hdr.comments["EGAIN"] == "[e-/ADU] electron gain (egain_table)"
     assert hdr["RDNOISE"] == pytest.approx(3.0)
     assert hdr.comments["RDNOISE"] == "[e-] read noise (IMX585 PTC file)"
+
+
+def test_focuser_and_mount_mode_are_recorded(tmp_path: Path) -> None:
+    """A flat can only be matched to lights whose focus and mount mode are known."""
+    ctx = FrameContext(mount_mode="altaz", focus_position=1240, focus_temp=17.456)
+    hdr = _write_frame(tmp_path, context=ctx)
+    assert hdr["MNTMODE"] == "ALTAZ"
+    assert hdr["FOCUSPOS"] == 1240
+    assert hdr["FOCTEMP"] == pytest.approx(17.46)
+
+
+def test_focuser_and_mount_mode_are_left_out_when_unknown(tmp_path: Path) -> None:
+    hdr = _write_frame(tmp_path, context=FrameContext(mount_mode="unheard-of"))
+    assert not {"MNTMODE", "FOCUSPOS", "FOCTEMP"} & set(hdr)

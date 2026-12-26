@@ -1327,6 +1327,7 @@ class SequenceService:
         with hub._lock:
             pos = hub._pointing()  # X1: a live mount only
             target = hub._goto_target
+            setup = hub.frame_setup()
         site = observing_site(hub.config) or (None, None, None)
         return FrameContext(
             ra=pos.ra_hours if pos else None,
@@ -1347,6 +1348,7 @@ class SequenceService:
             egain_table=dict(hub.config.get("camera.egain_table", {}) or {}),
             offset=readings.get("offset"),
             readout_mode=readings.get("readout_mode"),
+            **setup,
         )
 
     def _save(
@@ -1416,6 +1418,8 @@ class SequenceService:
             sky_adu=round(metrics.sky_adu, 1) if metrics else None,
             peak_adu=metrics.peak_adu if metrics else None,
             eccentricity=ecc,
+            interval_s=spec.interval_s,
+            cadence_s=spec.cadence_s,
         )
         self._append_session(run, start, record)
         return record, path

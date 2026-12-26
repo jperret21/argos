@@ -112,6 +112,7 @@ from argos.server.capture import (
     is_dark_slot,
     is_light_frame,
     save_frame,
+    setup_context,
 )
 from argos.server.conditions import ConditionsLog, MetricsJob, MetricsWorker
 from argos.server.config_meta import DATA_PATH_KEYS
@@ -666,6 +667,7 @@ class Hub:
                 az_deg=reading.az_deg,
                 tracking=reading.tracking,
                 pier_side=reading.pier_side,
+                alignment=reading.alignment or self._mount_state.alignment,
             )
 
     def _set_mount_extras(self, **changes: Any) -> None:
@@ -2653,7 +2655,13 @@ class Hub:
             camera=self._slots["camera"].handle,
             wheel=self.wheel.handle if self.wheel.connected else None,
             egain_table=dict(self.config.get("camera.egain_table", {}) or {}),
+            setup=self.frame_setup(),
         )
+
+    def frame_setup(self) -> dict[str, Any]:
+        """Mount mode and focuser of a frame being saved (``MNTMODE``, ``FOCUSPOS``)."""
+        live = self._slots["mount"].state == "connected"
+        return setup_context(self._mount_state.alignment if live else None, self.focuser.record())
 
     def _save_task(self, job: SaveJob) -> None:
         """The save thread: write the FITS, then ``frame_saved`` (A24)."""

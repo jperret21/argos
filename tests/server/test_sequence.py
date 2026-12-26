@@ -132,6 +132,7 @@ def test_a_run_writes_the_qt_run_folder_and_reports_its_outcome(seq):
         "Light Frame",
         "Dark Frame",
     ] * 2
+    assert all(f["interval_s"] == 0.0 and f["cadence_s"] is None for f in session["frames"])
     assert not (root / "observation.json").exists()  # no metadata, no file (as Qt)
     assert (root / "targets.json").exists() and (root / "photometry_selection.json").exists()
     with fits.open(root / "darks" / darks[0]) as hdul:
@@ -141,6 +142,9 @@ def test_a_run_writes_the_qt_run_folder_and_reports_its_outcome(seq):
         header = hdul[0].header
     assert header["FILTER"] == "IR" and header["OBJECT"] == "SYN Var"
     assert header["EXPTIME"] == 0.05 and header["GAIN"] == 80
+    assert (
+        header["MNTMODE"] == "EQ-GEM" and header["FOCUSPOS"] == status(seq)["focuser"]["position"]
+    )
 
     after = status(seq)
     assert after["camera"]["owner"] == "idle" and after["sequence"]["active"] is False

@@ -42,6 +42,9 @@ class FrameRecord:
     sky_adu: float | None = None
     peak_adu: int | None = None
     eccentricity: float | None = None
+    #: What the plan asked for: the pause after the sub, or its start-to-start cadence.
+    interval_s: float | None = None
+    cadence_s: float | None = None
 
 
 @dataclass

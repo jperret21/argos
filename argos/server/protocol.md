@@ -1380,7 +1380,7 @@ busy` while a move runs or autofocus owns the camera. Logs (topic
 ### Mount: geometry, jog with a dead-man, tracking rate (A29-A31)
 
 ```
-MountState += {"alignment": "altaz"|"eq"|"eq_gem"|null,    // AlignmentMode at connect
+MountState += {"alignment": "altaz"|"eq"|"eq_gem"|null,    // AlignmentMode, read again every 30 s
                "tracking_rate": "sidereal"|"lunar"|"solar"|"king"|null,   // read back
                "tracking_rates": [string],                // what the driver lists (Q-O15); [] unknown
                "goto_blocked": {"reason": "clock", "clock_error_s": float,
@@ -3249,8 +3249,9 @@ and grows across passes):
    through `FITSWriter.write` with the headers of Qt's sequence path
    (`_sequence_frame_context`: pointing of a live mount only, X1; the site
    only when set, X2; `EGAIN` from `camera.egain_table`, else the driver,
-   else the sensor reference, S42), never overwriting; `session.json`
-   rewritten; `observation.json` written with the first frame when the
+   else the sensor reference, S42) plus `MNTMODE`, `FOCUSPOS` and `FOCTEMP`
+   (0.5.1), never overwriting; `session.json` rewritten, each frame with the
+   `interval_s` and `cadence_s` the plan asked for (0.5.1); `observation.json` written with the first frame when the
    plan has `metadata` (S5: Qt's bytes, `sequence_plan.observation_json`);
 9. `frame_saved` (`source: "sequence"`, `run_root`, `index`, `record`) and
    OK "Saved <file>  HFD=<hfd> FWHM=<fwhm>  stars=<n>" (Qt

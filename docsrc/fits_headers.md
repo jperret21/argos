@@ -8,7 +8,7 @@ scaled by 16 (99.92 % of the raw values of three nights are multiples of 16:
 release notes S73), so the full scale is $4095 \times 16 = 65\,520$ ADU.
 
 ```{note}
-The writer knows **65 keywords**: 38 on every frame, and 27 written **only when
+The writer knows **68 keywords**: 38 on every frame, and 30 written **only when
 the acquisition supplied the value**. A frame taken with no site configured has
 no `SITELAT`; a frame taken without a solved target has no `TARGRA`. The tables
 below mark those *conditional*.
@@ -171,6 +171,8 @@ curve by 2.6 mmag against the Siril reduction: S73). The full chain is in {doc}`
 | `XPIXSZ`, `YPIXSZ` | [µm] unbinned pixel size — 2.9 |
 | `BAYERPAT` | Bayer pattern — `GRBG` |
 | `XBAYROFF`, `YBAYROFF` | Bayer offsets |
+| `FOCUSPOS` | [step] focuser position when the frame arrived; left out while the focuser moves *(conditional, since 0.5.1)* |
+| `FOCTEMP` | [°C] focuser temperature *(conditional, since 0.5.1)* |
 | `EQUINOX`, `RADESYS` | equinox and celestial reference system |
 
 ```{admonition} Frames written before 0.4.1
@@ -179,6 +181,10 @@ curve by 2.6 mmag against the Siril reduction: S73). The full chain is in {doc}`
 `FOCRATIO` was written as f/3.2 instead of f/5.3, and `APTDIA` was not written
 at all. Both are corrected in 0.4.1 — check any frame you already hold.
 ```
+
+`FOCUSPOS` and `FILTER` are what a flat must share with the lights it corrects: dust
+shadows and vignetting move with the focus. Frames written before 0.5.1 do not carry
+the focus, so a later flat cannot be matched to them with certainty.
 
 ## Target and pointing
 
@@ -191,6 +197,7 @@ at all. Both are corrected in 0.4.1 — check any frame you already hold.
 | `OBJCTRA`, `OBJCTDEC` | the same pointing in sexagesimal *(conditional)* |
 | `ALTITUDE`, `AZIMUTH` | [deg] telescope altitude and azimuth *(conditional)* |
 | `PIERSIDE` | side of pier *(conditional)* |
+| `MNTMODE` | mount mode: `ALTAZ` (the field rotates during a run), `EQ` or `EQ-GEM` *(conditional, since 0.5.1)* |
 
 Sexagesimal formats are `HH MM SS.ss` for `OBJCTRA` (two decimals) and
 `±DD MM SS.s` for `OBJCTDEC` (one decimal).
@@ -295,7 +302,7 @@ to tell a good hour from a bad one.
 :class: warning
 
 ARGOS writes no WCS. There is no `CRVAL`, no `CRPIX`, no `CD` matrix, no
-`CTYPE`, and no plate-scale keyword of any kind among the 65 keywords above.
+`CTYPE`, and no plate-scale keyword of any kind among the 68 keywords above.
 `RA`/`DEC` and `OBJCTRA`/`OBJCTDEC` record where the **mount** was pointing —
 they are not a solved position and cannot be used to convert pixels to
 coordinates.

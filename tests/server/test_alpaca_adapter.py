@@ -225,3 +225,31 @@ def test_a_refused_gain_is_sent_again_on_the_next_frame():
     fake.gains.clear()
     cam.expose(0.0, 120, threading.Event(), lambda: None)
     assert fake.gains == [120]
+
+
+def test_the_mount_mode_is_read_again_while_connected(monkeypatch):
+    """EQ to alt-az in the Seestar app left ARGOS tracking stars without any rotation."""
+
+    class Scope:
+        mode = "EQ"
+
+        def is_parked(self):
+            return False
+
+        def side_of_pier(self):
+            return None
+
+        def get_position(self):
+            return MountPosition(1.0, 2.0, 30.0, 40.0, False, False)
+
+        def read_alignment_mode(self):
+            return self.mode
+
+    now = [100.0]
+    monkeypatch.setattr(adapter.time, "monotonic", lambda: now[0])
+    mount = adapter.AlpacaMount.__new__(adapter.AlpacaMount)
+    mount._scope, mount.alignment, mount._alignment_read_at = Scope(), "eq", 100.0
+    mount._scope.mode = "Alt-Az"
+    assert mount.read().alignment == "eq"  # not read at every poll
+    now[0] += adapter._ALIGNMENT_READ_S
+    assert mount.read().alignment == "altaz"
