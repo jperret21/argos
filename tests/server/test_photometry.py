@@ -1577,32 +1577,29 @@ def _measure_target(hub, seq: int, raw, solved_seq, *, reset: bool = False) -> b
 
 
 def test_a_few_anchor_lock_near_a_fresh_solution_is_verified_s56(phot_client):
-    """Release S56 as amended (2026-11-15): with 1-2 anchors a frame is verified when
-    it is measured through a solution of this sub or the previous one and the
-    tracker moved no aperture 10 px or more from where it puts it (XX Cyg 2026-08-29
-    050148Z: 2 anchors, all 22 points flagged before, 21 within 2 px of the star).
-    No re-solve is due then. Two subs after the solve: flagged. The threshold was 2 px
-    until 2026-11-16 (6 px flagged): the converged tracker (S69) sees the owner's
-    fields move 4-7.5 px between subs (10 px or more: the Qt engine's test; here the
-    field would leave the tracker's search radius)."""
+    """Release S56 as amended (2026-11-15): with 1-2 anchors a frame is verified through
+    a fresh solution when the tracker moved no aperture 10 px or more from where it puts
+    it. S95: in a run only the sub's own solution is fresh; outside one the previous
+    frame's still is. The threshold was 2 px until 2026-11-16 (6 px flagged)."""
     _two_anchor_set(phot_client)
     hub = phot_client.hub
     raw = synthetic_raw(0, drift=False)
     assert _measure_target(hub, 1, raw, 1) is False  # this sub's solution
     assert len(hub.photometry._tracker_anchor_stars) == 2
     assert not hub.field._resolve_due_flag
-    assert _measure_target(hub, 2, raw.copy(), 1) is False  # the previous sub's
-    live = phot_client.get("/api/photometry/live", headers=AUTH).json()
-    assert live["status"]["lock"]["verified"] is True
-    assert hub.field._resolve_due_flag  # its own solve is due too (2026-11-15, second set)
-    hub.field._resolve_due_flag = False
-    assert _measure_target(hub, 3, raw.copy(), 1) is True  # two subs after it
+    # The previous sub's, automatic identification off (no solve of its own): flagged.
+    assert _measure_target(hub, 2, raw.copy(), 1) is True
     assert hub.field._resolve_due_flag
-    for seq, (shift, flagged) in enumerate(((1, False), (6, False)), start=10):
+    for seq, shift in enumerate((1, 6), start=10):
         hub.field._resolve_due_flag = False
         moved = np.roll(raw, 2 * shift, axis=1)  # the field drifted ``shift`` green px
-        assert _measure_target(hub, seq, moved, seq - 1, reset=True) is flagged, shift
-        assert hub.field._resolve_due_flag  # a re-solve, or (verified) the sub in hand solved
+        live = MeasureRequest(
+            seq, moved, GREEN_WCS, T0, 1, fwhm=2.4, reset_tracker=True, solved_seq=seq - 1
+        )
+        assert hub.photometry.measure(live) == 3
+        status = phot_client.get("/api/photometry/live", headers=AUTH).json()["status"]
+        assert status["lock"]["verified"] is True, shift
+        assert not hub.field._resolve_due_flag
 
 
 def test_the_unverified_lock_warns_once_per_episode_s56(phot_client):
@@ -1671,32 +1668,133 @@ def test_the_lock_check_uses_anchors_chosen_on_the_solved_frame_s56(phot_client,
     assert hub.field._resolve_due_flag
 
 
-def test_a_run_solves_the_sub_verified_through_the_previous_solution_s56(phot_client, monkeypatch):
-    """Release S56 as amended (2026-11-15, second set): a sub of 1-2 anchors verified
-    through the previous sub's solution made no solve due, so the next sub was two
-    subs from a solution: with one solve per run the subs alternated verified and
-    flagged (XX Cyg 2026-08-29 050148Z: 12 of 22 flagged). In a run the sub in hand
-    is now solved too; outside a run a live point follows each solve."""
+def _own_solves(hub, monkeypatch, wcs) -> list[int]:
+    """The field's ``solve_sub`` answers ``wcs`` (None: the sub does not solve)."""
+    calls: list[int] = []
+
+    def solve_sub(seq, raw):
+        assert hub.photometry._lock.acquire(blocking=False)
+        hub.photometry._lock.release()
+        calls.append(seq)
+        return wcs
+
+    monkeypatch.setattr(hub.field, "solve_sub", solve_sub)
+    return calls
+
+
+def test_a_run_solves_each_few_anchor_sub_before_measuring_it_s95(phot_client, monkeypatch):
+    """S95: 1 or 2 anchors follow a shift, not the field's rotation. A run's sub was
+    measured through the previous sub's solution, unflagged; it is now solved first."""
     _two_anchor_set(phot_client)
     hub = phot_client.hub
-    calls: list[tuple[int, bool]] = []
-    monkeypatch.setattr(hub.field, "resolve_due", lambda seq, now=False: calls.append((seq, now)))
+    calls = _own_solves(hub, monkeypatch, GREEN_WCS)
     raw = synthetic_raw(0, drift=False)
-    assert _measure_target(hub, 1, raw, 1) is False  # this sub's own solution
+    assert _measure_target(hub, 1, raw, 1) is False  # already its own solution
     assert calls == []
-    assert _measure_target(hub, 2, raw.copy(), 1) is False  # the previous sub's
-    assert calls == [(2, True)]  # [] before the fix
-    solved = 2  # one solve per run: a sub's solve lands when it is due
-    for seq in range(3, 7):
-        calls.clear()
-        assert _measure_target(hub, seq, raw.copy(), solved, reset=True) is False, seq
-        solved = seq if calls else solved  # subs 4 and 6 flagged before the fix
-    calls.clear()
+    for seq in range(2, 6):
+        assert _measure_target(hub, seq, raw.copy(), 1) is False, seq
+        assert hub.photometry._own[1] == seq
+        assert hub.photometry._tracker.transform.rotation_deg == 0.0
+    assert calls == [2, 3, 4, 5]  # one solve per sub
+    assert hub.photometry._diag_frame == 5  # one recorder frame per sub
+    assert not hub.field._resolve_due_flag
     live = MeasureRequest(
         8, raw.copy(), GREEN_WCS, T0, 1, fwhm=2.4, reset_tracker=True, solved_seq=7
     )
-    assert hub.photometry.measure(live) == 3  # a live frame: nothing more is due
-    assert calls == []
+    assert hub.photometry.measure(live) == 3  # outside a run a point follows each solve
+    assert calls == [2, 3, 4, 5]
+    hub.photometry.on_field_invalidated()
+    assert hub.photometry._own is None
+
+
+def turned_field(deg: float):
+    """The set's stars on a field turned ``deg`` about its centre, and its exact WCS."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    cd = {"CD1_1": -SCALE * c, "CD1_2": -SCALE * s, "CD2_1": -SCALE * s, "CD2_2": SCALE * c}
+    wcs = frame_wcs({**WCS_FIELDS, **cd}, (GH, GW))
+    green = 300.0 + np.random.default_rng(5).normal(0.0, 6.0, (GH, GW))
+    yy, xx = np.mgrid[0:GH, 0:GW]
+    for key, _role, gx, gy, v in STARS:
+        x, y = wcs.world_to_pixel_deg(*sky(gx, gy))
+        flux = 10 ** (-0.4 * ((target_v(0) if key == "T" else v) - 21.0))
+        psf = np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * SIGMA**2))
+        green += flux / (2 * math.pi * SIGMA**2) * psf
+    raw = np.kron(np.clip(green, 0, 65535), np.ones((2, 2))).astype(np.uint16)
+    return raw, wcs
+
+
+def test_a_few_anchor_sub_follows_the_field_rotation_s95(phot_client, monkeypatch):
+    """S95: the sub is turned 1.5 degrees since the solution. Its own solution puts the
+    target's aperture on the star, which one anchor's shift alone does not."""
+    full = target_set()
+    one = TargetSet(
+        object_name=OBJECT,
+        stars=[s for s in full.stars if s.role == "target" or s.auid == "000-SYN-C1"],
+    )
+    one.save(phot_client.sessions_path / "targets" / "SYN_Var.json")
+    set_object(phot_client)
+    hub = phot_client.hub
+    target = one.by_role("target")[0]
+    raw, turned_wcs = turned_field(1.5)
+    true_xy = turned_wcs.world_to_pixel_deg(target.ra_deg, target.dec_deg)
+
+    def error(wcs) -> float:
+        calls = _own_solves(hub, monkeypatch, wcs)
+        request = MeasureRequest(
+            2, raw, GREEN_WCS, T0, 1, fwhm=2.4, origin="sequence", solved_seq=1, reset_tracker=True
+        )
+        assert hub.photometry.measure(request) >= 1
+        assert calls == [2]
+        x, y = hub.photometry._last["target_xy"]
+        return math.hypot(x - true_xy[0], y - true_xy[1])
+
+    assert error(None) > 0.5  # through the previous solution
+    assert error(turned_wcs) < 0.1
+
+
+@pytest.mark.parametrize("why", ["unsolved", "wrong", "waiting"])
+def test_a_few_anchor_sub_without_its_own_solution_is_flagged_s95(phot_client, monkeypatch, why):
+    """S95: the sub does not solve, its solution puts no anchor on a star (S54), or subs
+    are waiting: measured through the previous solution, never without the flag."""
+    _two_anchor_set(phot_client)
+    hub = phot_client.hub
+    wrong = frame_wcs({**WCS_FIELDS, "CRVAL1": CRVAL[0] + 0.03}, (GH, GW))
+    calls = _own_solves(hub, monkeypatch, {"unsolved": None, "wrong": wrong}.get(why, GREEN_WCS))
+    if why == "waiting":
+        monkeypatch.setattr("argos.server.photometry.OWN_SOLVE_MAX_WAITING", 0)
+    raw = synthetic_raw(0, drift=False)
+    assert _measure_target(hub, 2, raw, 1) is True  # False before: the previous sub's
+    assert calls == ([] if why == "waiting" else [2])
+    assert hub.photometry._own is None and hub.photometry._diag_frame == 1
+    assert hub.field._resolve_due_flag
+
+
+def test_solve_sub_leaves_the_field_alone_s95(phot_client):
+    """S95: the sub's solve is the measurement's: no new reference, no cadence."""
+    hub = phot_client.hub
+    raw = synthetic_raw(0, drift=False)
+    assert hub.field.solve_sub(4, raw) is None  # automatic identification is off
+    hub.field._auto = True
+    generation = hub.field._generation
+    wcs = hub.field.solve_sub(4, raw)
+    assert wcs is not None and hub.field._generation == generation
+    assert hub.field.reference_solution() is None
+    hub.field._scale_ref = (1.0, hub.config.get("hardware.profile", None), (GH, GW))
+    assert hub.field.solve_sub(5, raw) is None  # S50: a wrong plate scale
+    hub.field._wcs, hub.field._ref_seq = GREEN_WCS, 6
+    assert hub.field.solve_sub(6, raw) is GREEN_WCS  # the field solved that sub already
+
+
+def test_the_search_radius_does_not_follow_a_smaller_aperture_s95():
+    from argos.core.photometry.params import PhotometryParams
+    from argos.core.photometry.tracking import tracker_search_r
+
+    def radius(mult: float) -> float:
+        values = {"photometry.aperture_fwhm_mult": mult}
+        return tracker_search_r(PhotometryParams.from_config(lambda k, d=None: values.get(k, d)))
+
+    assert radius(2.5) == radius(1.8) == 15.0  # 10.8 at 1.8 before
+    assert radius(3.0) == 18.0
 
 
 def test_the_anchor_check_needs_half_the_anchors_s54(phot_client, monkeypatch):

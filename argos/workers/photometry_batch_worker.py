@@ -59,6 +59,7 @@ from argos.core.photometry.tracking import (
     off_centre,
     rotation_resolve_due,
     select_tracking_anchors,
+    tracker_search_r,
 )
 from argos.core.photometry.uncertainty import apply_systematic_floor, estimate_systematic_floor
 from argos.core.session.diagnostics import SessionDiagnostics
@@ -1017,7 +1018,7 @@ class PhotometryBatchWorker(QThread):
         self._anchor_stars = anchors
         xy = [wcs.world_to_pixel_deg(s.ra_deg, s.dec_deg) for s in anchors]
         h, w = green.shape
-        search_r = max(8.0, 2.0 * self._req.params.aperture_px(None))
+        search_r = tracker_search_r(self._req.params)
         return ApertureTracker(
             [(float(x), float(y)) for x, y in xy],
             frame_center=(w / 2.0, h / 2.0),

@@ -1930,8 +1930,7 @@ Grid = {"lines": [[[x, y], …], …],                  // polyline segments (br
   which restore the observer's choice afterwards (`auto_source: "sequence"`).
   `FieldService.resolve_due(frame_seq, now=)` (release S48, wave 6b): the
   photometry lost the field (`field_lost`, `lock_lost`) or its lock is
-  unverified (S56), or a run's sub of 1 or 2 anchors was verified through the
-  previous sub's solution (S56, second set of 2026-11-15): the next frame is due
+  unverified (S56): the next frame is due
   whatever the cadence; with `now` (a sequence sub) the frame in hand is solved
   at once when it is still the newest and no solve runs.
   `FieldService.reference_with_frame()` gives the reference solution, its
@@ -2392,7 +2391,7 @@ saturated ensemble, no comparison) gives no point that frame.
   frame is **verified all the same** (S56 as amended, owner decision 2026-11-15)
   when it is measured through a solution of this sub or the previous one (the
   solved frame's seq is the measured one's or one less) and the tracker moved no
-  aperture of the set **2 green px or more** from where that solution puts it
+  aperture of the set **10 green px or more** from where that solution puts it
   (the largest distance, over the set's stars, between their positions through
   the raw and the tracked solution: the tracker's own outlier floor; between two
   subs the owner's fields drift 1-5 px, a neighbour locked after a jump or a
@@ -2403,21 +2402,19 @@ saturated ensemble, no comparison) gives no point that frame.
   solve is due at once as after `lock_lost` (in a run the sub in hand). WARN
   "Photometry: only 2 anchor stars steer the apertures — the lock cannot be
   verified; points are flagged suspect while fewer than 3 anchor stars steer
-  the apertures (except within 10 px of a solution of this sub or the previous
-  one). Re-solving." once per episode (a verified frame, an invalidation or a
+  the apertures (except within 10 px of a fresh solution). Re-solving." once per episode (a verified frame, an invalidation or a
   set change ends it; a solve that lands does not), a `lock_unverified` event
   (`anchors`) per flagged frame in the flight recorder, `lock.verified: false`.
-  In a run (a sequence's sub) a frame of 1 or 2 anchors verified through the
-  **previous** sub's solution makes its own solve due at once
-  (`FieldService.resolve_due(seq, now=True)`, S56 as amended, owner decision
-  2026-11-15, second set): the next sub is then measured through a solution of
-  the previous one, never two subs from it (with one solve per run XX Cyg
-  2026-08-29 `050148Z` alternated verified and flagged subs: 12 of 22 flagged,
-  now 2). Outside a run a live point follows each solve: nothing more is due.
-  This needs the sub's solve to land before the next sub is measured: with solves
-  slower than one sub interval such subs stay flagged and every other sub is
-  solved (no loop or stall: at most one solve starts per sub).
-  The 2 px threshold stays until a field drifting more is observed.
+  In a run, a sub of 1 or 2 centred anchors is **solved before it is measured**
+  (S95, as a re-run does since S91): those anchors follow a shift, not the
+  field's rotation. The photometry thread calls `FieldService.solve_sub(seq, raw)`
+  without its lock: the field's own solve of that sub when there is one, else ASTAP
+  with the live settings; the field's reference, layers and cadence do not change.
+  The sub's solution is then the reference of the next subs until the field has a
+  later one. The sub keeps the previous solution, its points flagged `suspect`,
+  when it does not solve, its solution fails S50's scale or S54's anchor check, 3
+  subs or more are waiting, or automatic identification is off. Outside a run
+  the previous frame's solution still counts as fresh.
 - **Tracker on an alt-az run** (release S69, GUARD: active once the release
   core is merged, `photometry.s69_core()`). The tracker's centroids are
   re-centred on themselves until they converge (core `tracking.py`): one

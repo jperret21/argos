@@ -90,6 +90,7 @@ from argos.core.photometry.tracking import (
     TrackedWCS,
     anchors_seen,
     select_tracking_anchors,
+    tracker_search_r,
 )
 from argos.core.photometry.uncertainty import apply_systematic_floor, estimate_systematic_floor
 from argos.server.state import utc_iso
@@ -121,12 +122,14 @@ LOCK_VERIFY_MIN_ANCHORS = 3
 #: and the tracker moved no aperture of the set this many green px or more from where
 #: that solution puts it (release ``_LOCK_FRESH_MAX_SHIFT_PX``, S56 as amended).
 LOCK_FRESH_MAX_SHIFT_PX = 10.0  # S56 as amended on 2026-11-16 (it was 2 px)
+#: S95: with this many subs waiting, a sub is measured without its own solve.
+OWN_SOLVE_MAX_WAITING = 3
 #: S56 (release ``lock_unverified_text``), once per episode: until a verified frame,
 #: a slew or invalidation, or a set change.
 LOCK_UNVERIFIED_TEXT = (
     "Photometry: only {n} anchor star{s} steer the apertures — the lock cannot be"
     " verified; points are flagged suspect while fewer than 3 anchor stars steer the"
-    " apertures (except within 10 px of a solution of this sub or the previous one)."
+    " apertures (except within 10 px of a fresh solution)."
     " Re-solving."
 )
 #: S69 (b) (release ``off_centre_text``), once per episode: until a frame with none.
@@ -513,6 +516,18 @@ class MeasureRequest:
     #: S56 (2026-11-15, second set): the raw frame ``wcs`` was solved on (None:
     #: unknown): the tracker's anchors are chosen there, where the solution is exact.
     solved_raw: np.ndarray | None = None
+    #: S95: the sub's own solution was asked for (``wcs`` is it, or it did not solve),
+    #: and the mount's pointing read before that solve.
+    own_tried: bool = False
+    pointing: Any = None
+
+
+class _OwnSolutionDue(Exception):
+    """S95: a run's sub steered by 1 or 2 anchors needs its own solution first."""
+
+    def __init__(self, pointing: Any) -> None:
+        super().__init__()
+        self.pointing = pointing
 
 
 class PhotometryService:
@@ -558,6 +573,8 @@ class PhotometryService:
         #: S69 (a): the tracked rotation at which the last re-solve for rotation was made
         #: due (None: none since the solution); (b): the off-centre episode logged.
         self._rotation_attempted: float | None = None
+        #: S95: the last sub solved for its own measurement (WCS, seq, raw frame).
+        self._own: tuple[Any, int, np.ndarray] | None = None
         self._off_centre_logged = False
         self._repaired = RepairedPixels()  # S86: the camera's, kept from one object to the next
         self._repaired_logged = False
@@ -671,6 +688,7 @@ class PhotometryService:
             self._tracker_anchor_stars = []
             self._tracker_anchors = 0
             self._rebase = None
+            self._own = None  # S95
             self._tracker_generation = None
             self._unverified_logged = False  # S56: a slew or invalidation ends the episode
             self._repoint_refused = []
@@ -1090,17 +1108,20 @@ class PhotometryService:
         wcs,
         generation: int | None = None,
         solved_raw: np.ndarray | None = None,
+        own: bool = False,
     ):
         """``_wcs_for_frame`` (1542-1567, with the release branch's S35 and S52). Lock held.
         ``generation``: the field generation of ``wcs`` (S54 checks only a tracker
         built for the current solution). ``solved_raw``: the frame ``wcs`` was solved
-        on, where the anchors are chosen (S56 as amended, :func:`anchor_frame`)."""
+        on, where the anchors are chosen (S56 as amended, :func:`anchor_frame`).
+        ``own``: ``wcs`` is this sub's own solution (S95)."""
         if not params.track_apertures:
             return wcs
         # After a set change, the tracked solution frozen then (S52).
         rebase = self._rebase
         base = rebase[1] if rebase is not None and rebase[0] is wcs else wcs
-        if self._tracker is None or not self._tracker_anchors:
+        moved = self._tracker_base is not None and self._tracker_base[0] is not wcs  # S95
+        if self._tracker is None or not self._tracker_anchors or moved:
             # Also when built with no star seen (clouds, or the field had moved):
             # try again rather than until the next solution, which S35 makes due.
             # The anchors are chosen on the solved frame (S56, second set).
@@ -1112,7 +1133,9 @@ class PhotometryService:
             self._tracker_generation = generation
             if base is wcs:
                 self._rotation_attempted = None  # S69 (a): on the solution, a new count
-        self._tracker.update(green, allow_rotation=self._allow_rotation())
+        # S95: this sub's own solution has its rotation; 1 or 2 anchors would spoil it.
+        steady = not own or self._tracker_anchors >= LOCK_VERIFY_MIN_ANCHORS
+        self._tracker.update(green, allow_rotation=steady and self._allow_rotation())
         return TrackedWCS(base, self._tracker)
 
     def _field_lost(self, params: PhotometryParams) -> bool:
@@ -1151,7 +1174,7 @@ class PhotometryService:
         tracker = ApertureTracker(
             [(float(x), float(y)) for x, y in xy],
             frame_center=(w / 2.0, h / 2.0),
-            search_r=max(8.0, 2.0 * params.aperture_px(None)),
+            search_r=tracker_search_r(params),
         )
         return tracker, list(anchors)
 
@@ -1213,26 +1236,6 @@ class PhotometryService:
             return False
         return not self._fresh_lock(tset, tracked, request)
 
-    def _verified_on_previous_solution(
-        self,
-        params: PhotometryParams,
-        request: MeasureRequest,
-        offsets: dict[str, float] | None = None,
-    ) -> bool:
-        """A run's sub of 1 or 2 anchors verified through the previous sub's solution
-        (release ``_verified_on_previous_solution``, S56 as amended on 2026-11-15,
-        second set): its own solve is due now, so the next sub is never two subs
-        from a solution (one solve per run flagged every other sub of XX Cyg
-        2026-08-29 050148Z: 12 of 22). Outside a run a live point follows each solve:
-        nothing more is due. S69 (b): the anchors counted are those centred. Lock held."""
-        if not (params.track_apertures and self._tracker is not None):
-            return False
-        if not self._tracker_anchor_stars or request.origin != "sequence":
-            return False
-        if self._centred_anchors(offsets) >= LOCK_VERIFY_MIN_ANCHORS:
-            return False
-        return request.solved_seq is not None and request.frame_seq - request.solved_seq == 1
-
     @staticmethod
     def _target_xy(tset: TargetSet, tracked) -> list[float] | None:
         """S93: where the first target was measured (green px), None without one."""
@@ -1244,12 +1247,15 @@ class PhotometryService:
 
     @staticmethod
     def _fresh_lock(tset: TargetSet, tracked, request: MeasureRequest) -> bool:
-        """The frame is measured through a solution of this sub or the previous one
-        (``solved_seq`` = ``frame_seq`` or ``frame_seq - 1``), and the tracker moved no
+        """The frame is measured through its own solution (``solved_seq`` = ``frame_seq``)
+        or, outside a run, the previous frame's (S95), and the tracker moved no
         aperture of the set ``LOCK_FRESH_MAX_SHIFT_PX`` or more from where that
         solution puts it (release ``_fresh_lock``): the largest distance, over the
         set's stars, between the raw and the tracked solution's positions."""
-        if request.solved_seq is None or not 0 <= request.frame_seq - request.solved_seq <= 1:
+        oldest = 0 if request.origin == "sequence" else 1
+        if request.solved_seq is None:
+            return False
+        if not 0 <= request.frame_seq - request.solved_seq <= oldest:
             return False
         shift = 0.0
         for star in tset.stars:
@@ -1280,6 +1286,69 @@ class PhotometryService:
             return str(getattr(settings, "filter", "") or "")
 
     def measure(self, request: MeasureRequest) -> int:
+        """One frame measured; returns the points kept.
+
+        S95: a run's sub steered by 1 or 2 anchors is solved first, as a re-run does
+        (S91): those anchors follow a shift, not the field's rotation. A sub that does
+        not solve is measured through the previous solution, its points flagged suspect.
+        """
+        own = self._own
+        if request.origin == "sequence" and own is not None:
+            # The newest solution serves: the last sub's own, or a later one of the field.
+            if (-1 if request.solved_seq is None else request.solved_seq) < own[1]:
+                if own[1] < request.frame_seq:
+                    request = replace(request, wcs=own[0], solved_seq=own[1], solved_raw=own[2])
+        try:
+            return self._measure(request)
+        except _OwnSolutionDue as due:
+            request = replace(request, own_tried=True, pointing=due.pointing)
+        # Without the lock: a solve takes from 0.1 s to its time limit.
+        wcs = self._own_solution(request)
+        if wcs is not None:
+            with self._lock:
+                self._own = (wcs, request.frame_seq, request.raw)
+            request = replace(
+                request, wcs=wcs, solved_seq=request.frame_seq, solved_raw=request.raw
+            )
+        return self._measure(request)
+
+    def _own_solution(self, request: MeasureRequest) -> Any | None:
+        """S95: the sub's own solution, or None: it did not solve, subs are waiting (a
+        solver that fails slowly must not hold them back), or fewer than half of the
+        anchors show a star where it puts them (S54's check)."""
+        with self._cond:
+            if len(self._queue) >= OWN_SOLVE_MAX_WAITING:
+                return None
+        with self._lock:
+            stars = list(self._tracker_anchor_stars)
+        try:
+            wcs = self._hub.field.solve_sub(request.frame_seq, request.raw)
+        except Exception:
+            logger.exception("Photometry: the solve of frame %s failed", request.frame_seq)
+            return None
+        if wcs is None:
+            return None
+        params = PhotometryParams.from_config(self._hub.config.get, egain=self._hub.targets.egain())
+        green = green_plane(request.raw)
+        seen = anchors_seen(green, wcs, stars, params, min_snr=LOCK_MIN_SNR)
+        return wcs if seen >= max(1, math.ceil(len(stars) / 2)) else None
+
+    def _own_solution_due(
+        self, params: PhotometryParams, request: MeasureRequest, offsets: dict[str, float]
+    ) -> bool:
+        """S95: a run's sub steered by fewer than 3 centred anchors, through a solution
+        that is not its own. Lock held."""
+        return (
+            request.origin == "sequence"
+            and not request.own_tried
+            and request.solved_seq != request.frame_seq
+            and params.track_apertures
+            and self._tracker is not None
+            and bool(self._tracker_anchor_stars)
+            and self._centred_anchors(offsets) < LOCK_VERIFY_MIN_ANCHORS
+        )
+
+    def _measure(self, request: MeasureRequest) -> int:
         """``_measure_photometry`` (1604-1667) on one frame; returns the points kept."""
         tset = self._hub.targets.snapshot()
         with self._lock:
@@ -1310,7 +1379,8 @@ class PhotometryService:
             request.egain if request.egain is not None else self._hub.targets.egain(request.gain)
         )
         params = PhotometryParams.from_config(self._hub.config.get, egain=egain)
-        self._repaired.add(request.raw)
+        if not request.own_tried:
+            self._repaired.add(request.raw)
         green = green_plane(request.raw)
         jd = julian_date(request.epoch)
         selection = tset
@@ -1321,7 +1391,9 @@ class PhotometryService:
         t_iso = utc_iso(request.epoch)
         # The mount says where it points now: never the airmass of an opened
         # frame from another night (S34, fixed for 0.5.0).
-        pointing = None if request.origin == "file" else self._hub._pointing()
+        pointing = request.pointing
+        if request.origin != "file" and not request.own_tried:
+            pointing = self._hub._pointing()
         air = airmass_from_altitude(pointing.alt_deg) if pointing is not None else None
         star_site = self._note_mount_pointing(pointing)  # S78
         params = self._with_frame_scintillation(params, request, air)
@@ -1341,7 +1413,13 @@ class PhotometryService:
             frame_no = self._diag_frame
             self._diag_frame += 1
             tracked = self._wcs_for_frame(
-                green, tset, params, request.wcs, request.generation, request.solved_raw
+                green,
+                tset,
+                params,
+                request.wcs,
+                request.generation,
+                request.solved_raw,
+                own=request.solved_seq is not None and request.solved_seq == request.frame_seq,
             )
             lost = None
             if self._field_lost(params):
@@ -1373,6 +1451,9 @@ class PhotometryService:
                     fwhm=fwhm,
                     neighbours=list(tset.stars),
                 )
+            if self._own_solution_due(params, request, offsets):
+                self._diag_frame = frame_no  # measured again under the same number
+                raise _OwnSolutionDue(pointing)
             excluded = core.off_centre(offsets) if core is not None else frozenset()
             repaired = (  # S86
                 self._repaired.stars_on(tracked, tset.stars) if tracked is not None else frozenset()
@@ -1400,13 +1481,10 @@ class PhotometryService:
                         source="photometry",
                         topic="photometry",
                     )
-                due = request.origin == "sequence"
+                # S95: the next sub, when this one's own solve was just tried.
+                due = request.origin == "sequence" and not request.own_tried
             else:
                 self._unverified_logged = False  # a verified frame ends the episode
-                if self._verified_on_previous_solution(params, request, offsets):
-                    # S56 (2026-11-15, second set): the sub in hand is solved too, so
-                    # the next sub is measured through the previous one's solution.
-                    due = True
             rotation = (
                 tracked.rotation_deg
                 if core is not None and isinstance(tracked, TrackedWCS)
