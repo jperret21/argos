@@ -44,6 +44,13 @@ from argos.core.imaging.platesolve import (
 
 logger = logging.getLogger(__name__)
 
+#: What the observer reads when ASTAP runs but has no star database: its own words
+#: ("Error reading star database.") do not say what to do.
+NO_STAR_DATABASE = (
+    "ASTAP has no star database: download one (D05 suits the Seestar S30 Pro) from the "
+    "ASTAP site, then set its folder in Settings › Plate solving"
+)
+
 #: Poll period of a running ASTAP process (cancel latency).
 _POLL_S = 0.05
 
@@ -236,6 +243,8 @@ def solve_green(
             result = _run_astap(
                 astap, fits_path, replace(attempt, ra_hint_hours=None, dec_hint_deg=None), cancel
             )
+        if not result.solved and "star database" in result.message.lower():
+            result = replace(result, message=NO_STAR_DATABASE)
         return result
 
 

@@ -315,27 +315,55 @@ export function siteSummary(values: Record<string, unknown> | null | undefined):
 }
 
 export interface ChecklistItem {
-  id: 'obscode' | 'site' | 'astap';
+  id: 'obscode' | 'site' | 'astap' | 'stardb';
   label: string;
   done: boolean;
 }
 
-/** First-run checklist (Q-G11): observer code, site, ASTAP. */
+/**
+ * First-run checklist (Q-G11): observer code, site, ASTAP, and its star
+ * database once the program is found: ASTAP alone cannot solve a field.
+ * `databaseFound` is null while the server has not answered.
+ */
 export function firstRunChecklist(
   values: Record<string, unknown> | null | undefined,
   astapConfigured: boolean | null | undefined,
+  databaseFound: boolean | null = null,
 ): ChecklistItem[] {
   const code = typeof values?.['observer.obscode'] === 'string' ? (values['observer.obscode'] as string) : '';
   return [
     { id: 'obscode', label: 'Observer code', done: code.trim().length > 0 },
     { id: 'site', label: 'Site', done: !siteSummary(values).missing },
     { id: 'astap', label: 'ASTAP', done: !!astapConfigured },
+    { id: 'stardb', label: 'ASTAP star database', done: !astapConfigured || databaseFound !== false },
   ];
 }
 
 // ---------------------------------------------------------------------------
 // Network
 // ---------------------------------------------------------------------------
+
+export interface AlpacaHint {
+  tone: 'info' | 'warning';
+  text: string;
+}
+
+/**
+ * What to check on the telescope while a Seestar is the link chosen and
+ * nothing is connected. Alpaca is a setting of the Seestar app: when it is off
+ * the telescope looks exactly like a wrong address (nothing on the port).
+ */
+export function alpacaHint(s: {
+  alpaca: boolean;
+  linked: boolean;
+  seestar: boolean | null | undefined;
+  nothingFound: boolean;
+}): AlpacaHint | null {
+  if (!s.alpaca || s.linked || s.seestar === true) return null;
+  return s.seestar === false || s.nothingFound
+    ? { tone: 'warning', text: 'No answer. Check that Alpaca is on in the Seestar app, and both are on the same network.' }
+    : { tone: 'info', text: 'First, turn Alpaca on in the Seestar app: ARGOS cannot connect without it.' };
+}
 
 export type ReachWord =
   | 'reachable'

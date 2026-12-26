@@ -180,6 +180,10 @@ Do the initial focus there too. ARGOS's autofocus works and can refocus during
 the session, but ARGOS does not replace the official app's start-up procedure
 or its pointing calibration.
 
+Check that **Alpaca** is turned on for the telescope in the Seestar app. ARGOS
+cannot connect without it, and a Seestar with Alpaca off looks like a wrong
+address: nothing answers on port `32323`.
+
 Check the telescope's date and time in the app as well: when the mount's clock
 is more than 60 s from the computer's, ARGOS refuses GoTo, Sync and Center and
 says by how many hours the clock is off. Correct it in the Seestar app, then
