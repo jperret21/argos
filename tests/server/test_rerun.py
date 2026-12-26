@@ -935,3 +935,16 @@ def test_one_anchor_does_not_leave_a_turning_field_behind_s91(tmp_path, monkeypa
     result = BatchRun(request).run()
     assert result.ok and len(off) == 5
     assert max(off) < 0.5, off
+
+    # Every other solve fails: the previous solution, counted and said.
+    answers = iter([True, False, True, False, True])
+    request = _request(
+        paths,
+        tmp_path / "half",
+        lambda g: solutions[g.tobytes()] if next(answers) else None,
+        alone,
+    )
+    result = BatchRun(request).run()
+    assert result.frames_previous_solution == 2 and result.frames_unverified == 0
+    notes = rerun_module.RerunService._notes(result, 5, tmp_path / "half", True)
+    assert any("previous frame's solution" in text for _level, text in notes)

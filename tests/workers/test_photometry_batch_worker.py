@@ -1064,7 +1064,7 @@ def test_a_re_run_verifies_two_anchors_on_a_fresh_solution_s58(tmp_path) -> None
     answers = iter([ref, None] * 3)
     req.solver = lambda green: next(answers)  # 1, 3 and 5 use the previous frame's
     result, _points = _run_batch(req)
-    assert result.frames_unverified == 0
+    assert result.frames_unverified == 0 and result.frames_previous_solution == 3
     assert not any(p.suspect for p in result.curves["T@clear"].points)
 
     (tmp_path / "jump").mkdir()

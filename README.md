@@ -133,7 +133,9 @@ guide.
 
 ARGOS does not collect telemetry or upload data automatically. Network-backed
 catalogue and site lookups are initiated by the observer; local catalogue data
-and caches can be inspected in Settings.
+and caches can be inspected in Settings. One request is automatic: before a run,
+ARGOS asks an internet time server how far the computer's clock is off. It sends
+nothing about you or the run, and **Settings › Data & storage** turns it off.
 
 **Help › Create support bundle…** (also in **Settings › Privacy &
 diagnostics**) creates a ZIP only when requested. It contains redacted logs and

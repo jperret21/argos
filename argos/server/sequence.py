@@ -34,7 +34,7 @@ import statistics
 import tempfile
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
@@ -62,6 +62,7 @@ from argos.core.hardware import active as hardware_active
 from argos.core.imaging.session_log import SESSION_FILENAME, FrameRecord, SessionLog
 from argos.core.imaging.sky_geometry import horizontal_at
 from argos.core.photometry.airmass import julian_date
+from argos.server import clock_check
 from argos.server.capture import FrameSettings, wheel_filter_name
 from argos.server.devices.base import DeviceError, ExposureCancelled
 from argos.server.errors import ApiError
@@ -133,6 +134,10 @@ DEFAULT_MIN_ALT_DEG = 30.0
 CADENCE_WINDOW = 10
 
 ClockFn = Callable[[], datetime]
+
+
+#: The preflight waits this long for the clock check (cached 10 min).
+CLOCK_WAIT_S = 1.5
 
 
 def _utcnow() -> datetime:
@@ -274,6 +279,8 @@ class SequenceService:
         self.clock: ClockFn = _utcnow
         #: Tests without the plan half: a callable returning a core SequencePlan.
         self.plan_provider: Callable[[], SequencePlan] | None = None
+        #: S94: the computer's clock against an internet time server.
+        self.clock_check = clock_check.ClockCheck(self._clock_check_on)
         self._closed = False
         #: A start is being prepared (camera taken, plan checked): one at a time, so
         #: two clients pressing Start never share the camera (hub lock).
@@ -839,6 +846,7 @@ class SequenceService:
             run.segment_start = time.monotonic()
             run.eta_s = self._eta(run, estimated_duration_s(run.plan))
             self._publish(status=True)
+        self.clock_check.refresh()  # read back at the first save
         hub.jog.stop_all_before("Sequence")  # a jog left running while waiting
         # clear_lightcurves (start_sequence); the recorder and series FWHM restart
         # with the run (_on_seq_frame_saved at its first save).
@@ -1486,7 +1494,11 @@ class SequenceService:
             run.session_root = FITSWriter.session_root(
                 run.base_dir, run.plan.object_name, start, run_id=run.run_id or ""
             )
+            reading = self.clock_check.refresh()
+            level, text = clock_check.describe(reading, self._clock_check_on())
+            self._log("info" if level == "ok" else "warning", text)
             run.session_log = SessionLog(
+                clock=asdict(reading) if reading is not None else None,
                 object_name=run.plan.object_name,
                 software=SOFTWARE_ID,
                 started_utc=start.isoformat(),
@@ -2198,6 +2210,8 @@ class SequenceService:
                 add("object", "ok", f"Object: {plan.object_name}.")
             else:
                 add("object", "note", "No object name: the files will say 'Unknown' (as Qt).")
+        reading = self.clock_check.refresh(CLOCK_WAIT_S)
+        add("clock", *clock_check.describe(reading, self._clock_check_on()))
         self._check_mount(add, lights)
         self._check_site(add)
         if plan is not None:
@@ -2261,6 +2275,9 @@ class SequenceService:
             "message": f"The camera does not match the telescope profile: {text}. Disconnect "
             "and choose the right telescope in Connection, or run anyway.",
         }
+
+    def _clock_check_on(self) -> bool:
+        return bool(self._hub.config.get("clock.check_online", True))
 
     def _check_mount(self, add: Callable[..., None], lights: bool) -> None:
         hub = self._hub

@@ -43,7 +43,7 @@ export interface CurveRuleSpan {
 }
 
 /** Rules whose period is a stretch of doubtful photometry: drawn on the light curve. */
-export const CURVE_RULES: ReadonlySet<string> = new Set(['hfd_rise', 'star_drop', 'comps_low', 'tracker_lost']);
+export const CURVE_RULES: ReadonlySet<string> = new Set(['hfd_rise', 'star_drop', 'comps_low', 'tracker_lost', 'field_drift']);
 
 /** The rule behind each mini chart that has one (its threshold is drawn there). */
 export const METRIC_RULE = { hfd: 'hfd_rise', stars: 'star_drop' } as const;
@@ -57,6 +57,7 @@ const WORDS: Record<string, string> = {
   star_drop: 'Star count drop',
   comps_low: 'Too few comparisons',
   tracker_lost: 'Tracker lost',
+  field_drift: 'Field moved',
 };
 
 /** The Settings › Alerts key "Change rule…" opens on, per rule (protocol "alerts.*"). */
@@ -68,6 +69,7 @@ const RULE_KEY: Record<string, string> = {
   no_frame: 'alerts.no_frame_factor',
   altitude: 'alerts.altitude_warn_min',
   disk: 'alerts.disk_minutes',
+  field_drift: 'alerts.field_drift_px',
 };
 
 /** The alerts key of a rule ("Change rule…"), else the category's first key. */

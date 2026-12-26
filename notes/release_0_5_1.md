@@ -98,7 +98,8 @@ measured as the selected one, as before.
 solved every other such frame and carried the solution over to the next one. On an alt-az
 mount the apertures then left the stars, more so far from the guide star, and nothing said it.
 **What changed.** Each of these frames is solved (about 0.1 s here), and the 1 or 2 guide
-stars only correct its shift. If a solve fails, the previous frame's solution is used as before.
+stars only correct its shift. If a solve fails, the previous frame's solution is used as before,
+and the re-run's result counts those frames and says so.
 **Effect.** Against each frame's own solution, XX Cyg 2026-08-29 050148Z (22 frames): the worst
 aperture error over the field goes from 12.7 to 0.3 green px; over the measured stars, near
 the centre, from 0.8 to 0.3. XX Cyg itself moves by 21 mmag rms, 79 at most. Point-to-point
@@ -119,6 +120,29 @@ still refused. A prepared transit run stops at the end of its coverage, and its 
 runs. The plan warns when the frames would end before it, or when the window has passed.
 **Not changed.** `observation.json` keeps the key `epoch_bjd_tdb`; `epoch_system`, new, says what
 the archive wrote. Simulator only: no transit has been run on the telescope.
+
+## S93: a field that moves during a run is said
+
+**What was wrong.** On RR Lyr 2026-09-25 the target crossed 789 px of the sensor (green plane)
+in 2.8 h and ARGOS said nothing. The sensor does not respond evenly, so such a move adds a
+slow trend to the curve.
+**What changed.** A new alert, "The target moved 110 px on the sensor since the run's first
+frames (309 px/h)", past 100 px for 3 frames in a row (Settings > Alerts). It changes no
+measurement and never moves the mount.
+**Checked.** The rule fed with the re-run's positions: RR Lyr, 280 px/h over the night, alert
+after 23 min; XX Cyg 2026-08-29 (17 px) and 2026-09-07 (5 px), none. Not yet seen live.
+**Limit.** It needs a target set, and says nothing of a field that only turns.
+
+## S94: the computer's clock is checked before a run
+
+**What was wrong.** Every time in the files is the computer's, and nothing checked it.
+**What changed.** The run checks ask an internet time server and say "right to 0.1 s", "3.0 s
+fast", or "not checked" when offline. It never blocks a run. `session.json` keeps the offset,
+the server and the time of the check (`clock`), or nothing when it was not checked; no time is
+corrected. ARGOS asks time.cloudflare.com, then pool.ntp.org: one packet with nothing about
+the observer. `clock.check_online` in Settings turns it off.
+**Checked.** Against macOS's own `sntp`, less than 5 ms apart.
+**Limit.** The shutter delay of the telescope, up to about 1 s, is a separate question.
 
 ## Fixed
 

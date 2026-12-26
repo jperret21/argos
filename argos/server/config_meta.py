@@ -526,10 +526,17 @@ KEYS: tuple[KeyMeta, ...] = (
     _k("alerts.disk_minutes", "int", 30, "Disk space",
        "Alert when the free space holds fewer minutes of frames at the run's cadence.",
        "alerts", used_by=("attention rules",), min=1, max=600, step=5, unit="min"),
+    _k("alerts.field_drift_px", "int", 100, "Field moved",
+       "Alert when the target has moved this far on the sensor since the run's first frames.",
+       "alerts", used_by=("attention rules",), min=10, max=1000, step=10, unit="px"),
     # -- Data & storage ------------------------------------------------------------------
     _k("sessions_path", "path", str(_HOME / "Argos" / "sessions"), "Sessions folder",
        "Each observation gets its own subfolder: FITS frames, metadata, products and logs.",
        "data_storage", used_by=("frame saving", "Review sessions", "support bundle")),
+    _k("clock.check_online", "bool", True, "Check the computer's clock",
+       "Before a run, ask an internet time server (time.cloudflare.com, then pool.ntp.org) "
+       "how far the computer's clock is off. Nothing about you or the run is sent.",
+       "data_storage", used_by=("run checks", "session.json")),
     _k("data_paths.sequence_presets_directory", "path", str(_HOME / "Argos" / "sequences"),
        "Sequence presets", "Folder of the saved sequence presets.",
        "data_storage", used_by=("Plan presets",)),

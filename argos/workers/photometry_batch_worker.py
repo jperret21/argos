@@ -265,6 +265,8 @@ class BatchResult:
     #: S69 (a): re-solves for rotation that failed (no solution, or its apertures
     #: failed the lock check): the apertures followed the tracker.
     frames_rotation_unsolved: int = 0
+    #: S91: guided by 1 or 2 stars, own solve failed: the previous frame's solution.
+    frames_previous_solution: int = 0
     #: S67: frames with no detection (a target below SNR 3: its points; a target's zero
     #: point more than 1 mag from its median over the run: every point), flagged suspect.
     frames_no_detection: int = 0
@@ -338,6 +340,7 @@ class PhotometryBatchWorker(QThread):
         self._rotation_attempted: float | None = None
         self._rotation_failed_logged = False
         self._frames_rotation_unsolved = 0
+        self._frames_previous_solution = 0
         # S69 (b): off-centre stars measured, and one WARN per run; frames whose target
         # got no point (every comparison off-centre).
         self._stars_off_centre = 0
@@ -474,6 +477,7 @@ class PhotometryBatchWorker(QThread):
                 stars_off_centre=self._stars_off_centre,
                 frames_no_target_point=self._frames_no_target_point,
                 frames_rotation_unsolved=self._frames_rotation_unsolved,
+                frames_previous_solution=self._frames_previous_solution,
                 frames_no_detection=self._frames_no_detection,
                 frames_header_airmass=self._frames_header_airmass,
                 frames_site_wrong=self._frames_site_wrong,
@@ -569,6 +573,7 @@ class PhotometryBatchWorker(QThread):
                 stars_off_centre=self._stars_off_centre,
                 frames_no_target_point=self._frames_no_target_point,
                 frames_rotation_unsolved=self._frames_rotation_unsolved,
+                frames_previous_solution=self._frames_previous_solution,
                 frames_no_detection=self._frames_no_detection,
                 frames_header_airmass=self._frames_header_airmass,
                 frames_site_wrong=self._frames_site_wrong,
@@ -920,6 +925,7 @@ class PhotometryBatchWorker(QThread):
         if fresh:  # verified on the previous frame's solution (S56 as amended)
             self._reference, self._reference_index, self._tracker, self._anchor_stars = kept
             self._unverified_logged = False
+            self._frames_previous_solution += 1
             return wcs, True, before
         self._frames_unverified += 1
         if not self._unverified_logged:
