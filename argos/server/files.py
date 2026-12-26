@@ -44,7 +44,7 @@ from argos.core.imaging.astrometry_session import (
     overlay_for,
     wcs_from_result,
 )
-from argos.core.imaging.green import green_plane
+from argos.core.imaging.green import green_plane, on_green_diagonal
 from argos.core.imaging.metrics import TRACK_SNAP_SEARCH, arcsec_per_green_px
 from argos.core.imaging.platesolve import format_dec_dms, format_ra_hms
 from argos.server import field_catalog as fc
@@ -67,6 +67,7 @@ from argos.server.fits_source import (
     MAX_ELEMENTS,
     MAX_SIDE,
     FitsReadError,
+    bayer_cards,
     load_fits_frame,
 )
 from argos.server.frames import encode_frame
@@ -457,6 +458,7 @@ class FileService:
         # A calibrated float frame in [0, 1] (Siril) is scaled as the display does
         # (fits_source._to_uint16), else ASTAP would see a black plane.
         arr, _scaled = to_counts(arr)
+        arr, _bayer = on_green_diagonal(arr, *bayer_cards(header))
         green = np.clip(green_plane(arr), 0, 65535)
         gs = (int(green.shape[0]), int(green.shape[1]))
         hint = header_hint(header)

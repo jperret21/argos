@@ -36,7 +36,7 @@ import numpy as np
 from argos.core.catalog.targets import ROLE_CHECK, ROLE_COMPARISON, ROLE_TARGET, TargetSet
 from argos.core.config import observing_site
 from argos.core.imaging.fits_writer import filter_token
-from argos.core.imaging.green import green_plane
+from argos.core.imaging.green import green_plane, on_green_diagonal
 from argos.core.photometry.airmass import airmass_at, bjd_tdb, julian_date
 from argos.core.photometry.lightcurve import (
     LcPoint,
@@ -1184,7 +1184,7 @@ class BatchRun:
         """
         from astropy.io import fits
 
-        from argos.server.fits_source import _check_size
+        from argos.server.fits_source import _check_size, bayer_cards
 
         try:
             with fits.open(fpath) as hdul:
@@ -1197,6 +1197,7 @@ class BatchRun:
         if data is None:
             return None, None, None, filter_name
         arr = np.nan_to_num(np.asarray(data, dtype=np.float32))
+        arr, _ = on_green_diagonal(arr, *bayer_cards(header))
         jd = None
         date_str = str(header.get("DATE-OBS", "") or "")
         if "T" in date_str:  # a date without a time is not an epoch (not midnight)
@@ -1581,7 +1582,7 @@ class RerunService:
         from argos.core.imaging.astrometry_session import build_solve_settings, wcs_from_result
         from argos.server.field_solve import SolveCancelled, header_hint, solve_green
 
-        from argos.server.fits_source import FitsReadError, _check_size
+        from argos.server.fits_source import FitsReadError, _check_size, bayer_cards
 
         try:
             with fits.open(path) as hdul:
@@ -1593,6 +1594,7 @@ class RerunService:
             raise ApiError(400, "invalid_fits", f"{path.name}: {exc}") from exc
         except Exception as exc:
             raise ApiError(400, "invalid_fits", f"Could not read {path.name}: {exc}") from exc
+        arr, _ = on_green_diagonal(arr, *bayer_cards(header))
         green = green_plane(arr)
         settings = build_solve_settings(
             self._hub.config.get, green.shape, live=False, mount_radec=header_hint(header)

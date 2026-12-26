@@ -122,7 +122,7 @@ class PhotometryParams:
             ),
             read_noise_e=read_noise,
             read_noise_setting_e=float(cfg("photometry.read_noise_e", 1.5)),
-            sat_adu=float(cfg("camera.linearity_max_adu", 50000)),
+            sat_adu=linearity_limit(cfg),
             band=str(cfg("photometry.default_band", "TG") or "TG"),
             min_comps=int(cfg("photometry.min_comparisons", 2)),
             track_apertures=bool(cfg("photometry.track_apertures", True)),
@@ -214,6 +214,14 @@ def _profile(cfg: Callable[[str, object], object]):
 
     key = cfg("hardware.profile", catalog.DEFAULT_PROFILE.key)
     return catalog.get(str(key or "")) or catalog.DEFAULT_PROFILE
+
+
+def linearity_limit(cfg: Callable[[str, object], object]) -> float:
+    """Peak (ADU) above which a star is flagged saturated: the observer's Linearity limit,
+    else the telescope profile's (never the Qt app's ``camera.linearity_max_adu`` copy)."""
+    overrides = cfg("hardware.overrides", {})
+    value = overrides.get("linearity_max_adu") if isinstance(overrides, dict) else None
+    return float(value) if value else float(_profile(cfg).linearity_max_adu)
 
 
 def profile_black_level(cfg: Callable[[str, object], object]) -> float:

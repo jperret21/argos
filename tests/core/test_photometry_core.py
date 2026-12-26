@@ -1157,3 +1157,18 @@ def test_an_aperture_or_annulus_off_the_frame_is_not_measured_s81() -> None:
     for x, y in ((40.0, 9.0), (9.0, 30.0), (70.0, 30.0), (40.0, 50.0)):
         assert phot(x, y) is not None, (x, y)
     assert measure_aperture(green, float("nan"), 30.0, 5, 6, 9) is None
+
+
+def test_the_saturation_limit_is_the_profile_s_unless_the_observer_set_one(monkeypatch):
+    """It was read from the Qt app's copy, 50000 whatever the telescope."""
+    import dataclasses
+
+    from argos.core.hardware import catalog
+    from argos.core.photometry.params import PhotometryParams
+
+    other = dataclasses.replace(catalog.S50, linearity_max_adu=42000)
+    monkeypatch.setitem(catalog.PROFILES, "s50", other)
+    config = {"hardware.profile": "s50", "camera.linearity_max_adu": 50000}
+    assert PhotometryParams.from_config(config.get).sat_adu == 42000
+    config["hardware.overrides"] = {"linearity_max_adu": 39000}
+    assert PhotometryParams.from_config(config.get).sat_adu == 39000
