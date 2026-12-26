@@ -8,7 +8,7 @@ scaled by 16 (99.92 % of the raw values of three nights are multiples of 16:
 release notes S73), so the full scale is $4095 \times 16 = 65\,520$ ADU.
 
 ```{note}
-The writer knows **68 keywords**: 38 on every frame, and 30 written **only when
+The writer knows **69 keywords**: 38 on every frame, and 31 written **only when
 the acquisition supplied the value**. A frame taken with no site configured has
 no `SITELAT`; a frame taken without a solved target has no `TARGRA`. The tables
 below mark those *conditional*.
@@ -100,6 +100,7 @@ never rewrites the session (release notes S13; {doc}`differential_photometry` §
 | `MJD-AVG` | MJD of exposure midpoint (UTC) |
 | `EXPTIME` | [s] exposure time |
 | `EXPOSURE` | [s] exposure time (alias) |
+| `TREADY` | [s] from the start command to the camera's "image ready" *(conditional, since 0.5.1)* |
 
 The midpoint headers are the ones photometry uses: a saved frame opened or
 re-measured by ARGOS is timed by `DATE-AVG`, else by `DATE-OBS + EXPTIME/2`. One
@@ -108,6 +109,11 @@ exception: a frame written by ARGOS before 0.5.0 (`SOFTWARE` = `Argos` or
 frame of those versions has a `DATE-AVG` late by half the image download (+5.2 s
 median on 10 s subs over Wi-Fi; S36, S39). Other software reading those files
 should do the same.
+
+`TREADY` is longer than `EXPTIME` by the camera's own delay, about 1 s on an S30 Pro.
+Whether that delay comes before or after the exposure is not measured yet, so the true
+midpoint lies between `DATE-OBS + EXPTIME/2` and that plus `TREADY - EXPTIME`;
+`DATE-AVG` is the middle of that range.
 
 `DATE-OBS` is the computer's clock, read just before ARGOS tells the camera to
 start (S36). Its offset from UTC is not checked: keep the computer's clock
@@ -302,7 +308,7 @@ to tell a good hour from a bad one.
 :class: warning
 
 ARGOS writes no WCS. There is no `CRVAL`, no `CRPIX`, no `CD` matrix, no
-`CTYPE`, and no plate-scale keyword of any kind among the 68 keywords above.
+`CTYPE`, and no plate-scale keyword of any kind among the 69 keywords above.
 `RA`/`DEC` and `OBJCTRA`/`OBJCTDEC` record where the **mount** was pointing —
 they are not a solved position and cannot be used to convert pixels to
 coordinates.

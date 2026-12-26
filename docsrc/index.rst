@@ -74,7 +74,7 @@ Start here
       :link: fits_headers
       :link-type: doc
 
-      The 68 keywords ARGOS writes (38 on every frame, 30 when the value is
+      The 69 keywords ARGOS writes (38 on every frame, 31 when the value is
       known), the file naming scheme and the session layout Siril expects.
 
    .. grid-item-card:: Glossary

@@ -1260,7 +1260,10 @@ class SequenceService:
             start = times.get("start") or (end - timedelta(seconds=float(spec.exposure_s)))
             frame = FrameSettings(**{**frame.to_dict(), "started_utc": utc_iso(start)})
             seq = self._publish_frame(run, camera, pixels, frame, start, end, spec)
-            record, path = self._save(run, spec, pixels, start, end, filter_actual, gain, camera)
+            ready_s = (times["end"] - times["start"]).total_seconds() if len(times) == 2 else None
+            record, path = self._save(
+                run, spec, pixels, start, end, filter_actual, gain, camera, ready_s
+            )
             self._after_save(run, spec, seq, pixels, start, path, record, filter_actual)
             return True
         finally:
@@ -1361,6 +1364,7 @@ class SequenceService:
         filter_actual: str,
         gain: int,
         camera: Any,
+        ready_s: float | None = None,
     ) -> tuple[FrameRecord, Path]:
         """The FITS and ``session.json`` of one sub (sequence_worker.py:378-439)."""
         metrics = fwhm = ecc = None
@@ -1371,6 +1375,7 @@ class SequenceService:
         except Exception:  # pragma: no cover - metrics are best-effort
             logger.warning("Frame metrics failed — writing frame without QA", exc_info=True)
         ctx = self._frame_context(run, filter_actual, camera)
+        ctx.ready_s = ready_s
         if metrics is not None:
             ctx.hfd = metrics.hfd
             ctx.star_count = metrics.star_count

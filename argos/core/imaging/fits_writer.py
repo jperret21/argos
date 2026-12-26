@@ -71,6 +71,10 @@ class FrameContext:
     focus_position: int | None = None
     focus_temp: float | None = None
 
+    #: Seconds from the start command to the camera's "image ready": the exposure plus
+    #: a delay (start or readout, not known which) that bounds the error on DATE-AVG.
+    ready_s: float | None = None
+
     # Frame metadata
     object_name: str = ""
     filter_name: str = "LRGB"
@@ -195,6 +199,8 @@ class FITSWriter:
         hdr = fits.Header()
         _add_structure_headers(hdr, width, height, image_type)
         _add_timing_headers(hdr, start, mid, exposure_time)
+        if ctx.ready_s is not None:
+            hdr["TREADY"] = (round(float(ctx.ready_s), 3), "[s] start command to image ready")
         _add_sensor_headers(hdr, gain, egain, egain_source, ctx)
         _add_instrument_headers(hdr, ctx)
         _add_target_headers(hdr, ctx)

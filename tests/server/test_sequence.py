@@ -142,9 +142,9 @@ def test_a_run_writes_the_qt_run_folder_and_reports_its_outcome(seq):
         header = hdul[0].header
     assert header["FILTER"] == "IR" and header["OBJECT"] == "SYN Var"
     assert header["EXPTIME"] == 0.05 and header["GAIN"] == 80
-    assert (
-        header["MNTMODE"] == "EQ-GEM" and header["FOCUSPOS"] == status(seq)["focuser"]["position"]
-    )
+    assert 0.05 <= header["TREADY"] < 5.0
+    assert header["MNTMODE"] == "EQ-GEM"
+    assert header["FOCUSPOS"] == status(seq)["focuser"]["position"]
 
     after = status(seq)
     assert after["camera"]["owner"] == "idle" and after["sequence"]["active"] is False

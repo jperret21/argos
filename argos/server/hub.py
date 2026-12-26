@@ -2446,6 +2446,8 @@ class Hub:
                         if decision == "save"
                         else None
                     )
+                    if save_job is not None and len(times) == 2:
+                        save_job.setup["ready_s"] = (times["end"] - times["start"]).total_seconds()
                     bayer = self._camera_state.sensor.bayer if self._camera_state.sensor else None
                 header = {
                     "bayer": bayer,

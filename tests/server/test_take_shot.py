@@ -352,7 +352,12 @@ def test_server_take_shot_matches_the_qt_engine(make_client, tmp_path, monkeypat
                       "readout_mode": None},
         path=tmp_path / "qt.fit",
     )  # fmt: skip
-    for key in ("FOCUSPOS", "FOCTEMP", "MNTMODE"):  # added in 0.5.1: the Qt engine has none
+    for key in (
+        "FOCUSPOS",
+        "FOCTEMP",
+        "MNTMODE",
+        "TREADY",
+    ):  # added in 0.5.1: the Qt engine has none
         del server[key]
     _assert_same_header(server, reference)
     for key in ("RA", "DEC", "ALTITUDE", "AZIMUTH", "AIRMASS", "SITELAT", "MOONALT", "TARGRA"):
@@ -755,6 +760,9 @@ def test_the_header_says_the_focus_and_the_mount_mode(science):
     assert header["FOCUSPOS"] == focuser["position"]
     assert header["FOCTEMP"] == pytest.approx(focuser["temperature_c"], abs=0.01)
     assert header["MNTMODE"] == "EQ-GEM"  # the simulated mount
+    late = datetime.fromisoformat(header["DATE-AVG"]) - datetime.fromisoformat(header["DATE-OBS"])
+    assert header["TREADY"] >= 0.05  # the exposure, then the camera's delay
+    assert header["TREADY"] == pytest.approx(2 * late.total_seconds(), abs=0.003)
 
 
 def test_a_moving_focuser_has_no_position_to_record():

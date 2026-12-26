@@ -279,6 +279,7 @@ def test_a_sequence_gives_the_qt_files_and_points(make_client, tmp_path):
     for path in lights:
         with fits.open(path) as a, fits.open(theirs / "lights" / path.name) as b:
             ha, hb = a[0].header, b[0].header
+            del ha["TREADY"]  # added in 0.5.1: the Qt engine has none
             assert list(ha.keys()) == list(hb.keys()), path.name
             for key in ha.keys():
                 if key in ("COMMENT", "HISTORY"):
