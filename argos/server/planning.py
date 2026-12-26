@@ -37,6 +37,7 @@ from argos.core.exoplanet.transit import (
     predict_next_transit,
 )
 from argos.core.imaging.sky_geometry import altitude_at
+from argos.core.imaging.sequencer import STOP_AT_KEY
 from argos.core.photometry.airmass import bjd_tdb, julian_date, utc_from_bjd_tdb
 from argos.server.errors import ApiError
 from argos.server.sequence_plan import LOCKED_MESSAGE, light_filter_default, parse_utc
@@ -325,6 +326,7 @@ def exoplanet_record(target: ExoplanetTarget) -> dict[str, Any]:
         "period_error_days": target.period_error_days,
         "epoch_error_days": target.epoch_error_days,
         "epoch_system": target.epoch_system,
+        "epoch_doubt_s": target.epoch_doubt_s,
         "source": target.source,
         "retrieved_utc": target.retrieved_utc,
     }
@@ -552,11 +554,19 @@ class PlanningService:
                 programme="exoplanet",
             )
         start = parse_utc(record["utc"]["coverage_start"])
+        stop = parse_utc(record["utc"]["coverage_end"])
+        plan.metadata[STOP_AT_KEY] = record["utc"]["coverage_end"]
         notes = [
             f"Transit sequence prepared: {plan.steps[0].count} light frames at a "
             f"{float(body.cadence_s):.1f} s cadence.",
             f"Starts at the coverage start, {start:%Y-%m-%d %H:%M} UTC.",
+            f"Stops at the coverage end, {stop:%Y-%m-%d %H:%M} UTC, whatever frames are left.",
         ]
+        if target.epoch_doubt_s is not None:
+            notes.append(
+                "The archive gives this epoch as BJD without its time scale: if it is UTC, "
+                f"the transit comes {target.epoch_doubt_s:g} s later than shown."
+            )
         plan_record = plans.set_transit_plan(
             plan, notes, start_at_utc=record["utc"]["coverage_start"]
         )

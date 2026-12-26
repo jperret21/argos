@@ -1,6 +1,7 @@
 """Predict transit coverage and make cadence-preserving acquisition plans.
 
-All event times are BJD_TDB.  This module deliberately does not fit a transit,
+All event times are BJD_TDB (an epoch published as "BJD" alone is read as such, with
+``ExoplanetTarget.epoch_doubt_s``).  This module deliberately does not fit a transit,
 reduce frames, or change their calibration: those are external post-processing
 responsibilities.
 """
@@ -10,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
-from argos.core.catalog.exoplanets import ExoplanetTarget
+from argos.core.catalog.exoplanets import ExoplanetTarget, epoch_scale
 from argos.core.imaging.sequencer import SequencePlan, SequenceStep
 
 
@@ -43,8 +44,7 @@ def predict_next_transit(
     non-positive baseline here catches accidental empty-coverage plans before
     a telescope run begins.
     """
-    epoch_system = target.epoch_system.upper().replace("-", "_").replace(" ", "_")
-    if "BJD" not in epoch_system or "TDB" not in epoch_system:
+    if epoch_scale(target.epoch_system) is None:
         raise ValueError("A BJD_TDB transit epoch is required for prediction.")
     if baseline_minutes < 0:
         raise ValueError("baseline_minutes must not be negative")
@@ -111,6 +111,7 @@ def make_transit_sequence(
             "host_name": target.host_name,
             "ephemeris_source": target.source,
             "epoch_bjd_tdb": target.epoch_bjd_tdb,
+            "epoch_system": target.epoch_system,
             "period_days": target.period_days,
             "duration_hours": target.duration_hours,
             "depth_percent": target.depth_percent,

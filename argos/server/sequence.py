@@ -34,7 +34,7 @@ import statistics
 import tempfile
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
@@ -53,6 +53,7 @@ from argos.core.imaging.sequencer import (
     FrameSpec,
     SequencePlan,
     estimated_duration_s,
+    planned_stop,
     expand_plan,
     plan_to_dict,
     total_frames,
@@ -61,6 +62,7 @@ from argos.core.hardware import active as hardware_active
 from argos.core.imaging.session_log import SESSION_FILENAME, FrameRecord, SessionLog
 from argos.core.imaging.sky_geometry import horizontal_at
 from argos.core.photometry.airmass import julian_date
+from argos.server import clock_check
 from argos.server.capture import FrameSettings, wheel_filter_name
 from argos.server.devices.base import DeviceError, ExposureCancelled
 from argos.server.errors import ApiError
@@ -134,6 +136,10 @@ CADENCE_WINDOW = 10
 ClockFn = Callable[[], datetime]
 
 
+#: The preflight waits this long for the clock check (cached 10 min).
+CLOCK_WAIT_S = 1.5
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -200,6 +206,8 @@ class _Run:
     base_dir: Path
     start_at: datetime | None
     frames_total: int
+    #: S92: the run ends here, whatever frames are left (a prepared transit's coverage end).
+    stop_at: datetime | None = None
     #: Stop: aborts the exposure in progress (it is also the camera's cancel).
     stop: threading.Event = field(default_factory=threading.Event)
     #: Pause gate: set = run, cleared = hold before the next exposure.
@@ -271,6 +279,8 @@ class SequenceService:
         self.clock: ClockFn = _utcnow
         #: Tests without the plan half: a callable returning a core SequencePlan.
         self.plan_provider: Callable[[], SequencePlan] | None = None
+        #: S94: the computer's clock against an internet time server.
+        self.clock_check = clock_check.ClockCheck(self._clock_check_on)
         self._closed = False
         #: A start is being prepared (camera taken, plan checked): one at a time, so
         #: two clients pressing Start never share the camera (hub lock).
@@ -390,6 +400,8 @@ class SequenceService:
         eta = run.eta_s
         if state == "waiting" and run.start_at is not None:
             end = run.start_at + timedelta(seconds=estimated_duration_s(plan))
+            if run.stop_at is not None:
+                end = min(end, run.stop_at)
         elif eta is not None and state in ("running", "autofocus", "pausing"):
             end = now + timedelta(seconds=eta)
         else:
@@ -662,6 +674,7 @@ class SequenceService:
             base_dir=base_dir,
             start_at=start_at,
             frames_total=total_frames(plan),
+            stop_at=self._stop_time(plan, start_at),
         )
         run.gate.set()
         if start_at is None:
@@ -705,6 +718,22 @@ class SequenceService:
             raise ApiError(500, "internal_error", f"The sequence could not start: {text}") from exc
         with hub._lock:
             return dict(self._record)
+
+    def _stop_time(self, plan: SequencePlan, start: datetime | None) -> datetime | None:
+        """The plan's stop time; None when *start* (now) is past it (``stop_in_past``)."""
+        stop = planned_stop(plan.metadata)
+        if stop is None:
+            return None
+        return stop if stop > (start or self.clock()) else None
+
+    def _reached_stop(self, run: _Run) -> bool:
+        return run.stop_at is not None and self.clock() >= run.stop_at
+
+    def _eta(self, run: _Run, seconds: float) -> float:
+        """*seconds*, cut at the run's stop time."""
+        if run.stop_at is None:
+            return seconds
+        return min(seconds, max(0.0, (run.stop_at - self.clock()).total_seconds()))
 
     def _start_time(self, text: str | None) -> datetime | None:
         if text is None:
@@ -817,8 +846,9 @@ class SequenceService:
             )
             run.started_utc = utc_iso(now)
             run.segment_start = time.monotonic()
-            run.eta_s = estimated_duration_s(run.plan)
+            run.eta_s = self._eta(run, estimated_duration_s(run.plan))
             self._publish(status=True)
+        self.clock_check.refresh()  # read back at the first save
         hub.jog.stop_all_before("Sequence")  # a jog left running while waiting
         # clear_lightcurves (start_sequence); the recorder and series FWHM restart
         # with the run (_on_seq_frame_saved at its first save).
@@ -955,6 +985,11 @@ class SequenceService:
             if not completed:
                 reason = run.stop_reason or "stopped"
                 message = run.stop_message or "Stopped by the observer."
+            elif run.frames_done < run.frames_total:
+                message = (
+                    f"Sequence complete: the planned end, {_hhmm(run.stop_at)}, was reached "
+                    f"after {run.frames_done} of {run.frames_total} frames."
+                )
         except _RunEnded as end:
             reason, message = end.reason, end.message
         except Exception as exc:  # pragma: no cover - a safety net, as the Qt worker's
@@ -1031,6 +1066,8 @@ class SequenceService:
         for spec in expand_plan(plan):
             if run.stop.is_set() or not self._gate(run):
                 return False
+            if self._reached_stop(run):
+                return True
             if spec.step_index != current_step:
                 current_step = spec.step_index
                 step = plan.steps[current_step]
@@ -1079,6 +1116,8 @@ class SequenceService:
                     return False
                 if settled:
                     break
+            if self._reached_stop(run):  # a pause, an autofocus or a slew took the time left
+                return True
             frame_boundary = time.monotonic()
             if not self._shoot_one(run, spec):
                 return False
@@ -1088,7 +1127,8 @@ class SequenceService:
                 elapsed = run.active_s + (
                     time.monotonic() - run.segment_start if run.segment_start is not None else 0.0
                 )
-                run.eta_s = elapsed / run.frames_done * (total - run.frames_done)
+                left_s = elapsed / run.frames_done * (total - run.frames_done)
+                run.eta_s = self._eta(run, left_s)
                 self._publish()
             if spec.dither_every > 0 and run.frames_done % spec.dither_every == 0:
                 self._dither(run)
@@ -1456,7 +1496,11 @@ class SequenceService:
             run.session_root = FITSWriter.session_root(
                 run.base_dir, run.plan.object_name, start, run_id=run.run_id or ""
             )
+            reading = self.clock_check.refresh()
+            level, text = clock_check.describe(reading, self._clock_check_on())
+            self._log("info" if level == "ok" else "warning", text)
             run.session_log = SessionLog(
+                clock=asdict(reading) if reading is not None else None,
                 object_name=run.plan.object_name,
                 software=SOFTWARE_ID,
                 started_utc=start.isoformat(),
@@ -1759,7 +1803,7 @@ class SequenceService:
         hub.field.disarm_after_sequence()
         self._plan_publish()
         if completed:
-            self._log("ok", "Sequence complete.")
+            self._log("ok", message)
             hub.set_activity("Sequence complete", source="sequence", topic="sequence", log=False)
             self._end_action(run.plan.on_complete)
         elif reason == "cancelled":
@@ -2154,6 +2198,10 @@ class SequenceService:
                 add("start_at", "block", f"start_at_utc: {exc}")
         estimate = estimated_duration_s(plan) if plan is not None else 0.0
         end = start + timedelta(seconds=estimate)
+        stop = self._stop_time(plan, start) if plan is not None else None
+        if stop is not None:
+            end = min(end, stop)
+            add("stop_at", "ok", f"Stops at {_hhmm(stop)}, the end of the prepared window.")
         frames = total_frames(plan) if plan is not None else 0
         lights = bool(plan) and any(
             s.enabled and int(s.count or 0) > 0 and s.frame_type == "Light" for s in plan.steps
@@ -2164,6 +2212,8 @@ class SequenceService:
                 add("object", "ok", f"Object: {plan.object_name}.")
             else:
                 add("object", "note", "No object name: the files will say 'Unknown' (as Qt).")
+        reading = self.clock_check.refresh(CLOCK_WAIT_S)
+        add("clock", *clock_check.describe(reading, self._clock_check_on()))
         self._check_mount(add, lights)
         self._check_site(add)
         if plan is not None:
@@ -2227,6 +2277,9 @@ class SequenceService:
             "message": f"The camera does not match the telescope profile: {text}. Disconnect "
             "and choose the right telescope in Connection, or run anyway.",
         }
+
+    def _clock_check_on(self) -> bool:
+        return bool(self._hub.config.get("clock.check_online", True))
 
     def _check_mount(self, add: Callable[..., None], lights: bool) -> None:
         hub = self._hub

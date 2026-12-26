@@ -102,6 +102,7 @@ export function rerunResultText(r: RerunResult): string {
   if (r.frames_unverified) bits.push(`${int(r.frames_unverified)} unverified (suspect)`);
   if (r.frames_rotation_solved) bits.push(`${int(r.frames_rotation_solved)} re-solved for rotation`);
   if (r.stars_off_centre) bits.push(`${int(r.stars_off_centre)} off-centre (suspect)`);
+  if (r.frames_previous_solution) bits.push(`${int(r.frames_previous_solution)} on the previous frame's solution`);
   if (r.frames_rotation_unsolved) bits.push(`${int(r.frames_rotation_unsolved)} not re-solved for rotation`);
   if (r.frames_no_target_point) bits.push(`${int(r.frames_no_target_point)} without a target point`);
   if (r.stars_no_proper_motion) bits.push(`${n(r.stars_no_proper_motion, 'star', 'stars')} without a proper motion (no answer from Gaia)`);

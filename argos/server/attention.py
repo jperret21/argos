@@ -61,6 +61,7 @@ RULE_NAMES = {
     "star_drop": "Star count drop",
     "comps_low": "Comparisons used",
     "tracker_lost": "Tracker lost",
+    "field_drift": "Field moved",
     "altitude": "Altitude",
     "disk": "Disk space",
     "device_lost": "Device lost",
@@ -78,6 +79,7 @@ RULE_LEVELS = {
     "star_drop": "attention",
     "comps_low": "attention",
     "tracker_lost": "attention",
+    "field_drift": "attention",
     "altitude": "attention",
     "disk": "attention",
     "autofocus_failed": "attention",
@@ -90,6 +92,7 @@ _ACTIONS = {
     "hfd_rise": {"to": "focus", "label": "Focus view"},
     "comps_low": {"to": "field", "label": "Field view"},
     "tracker_lost": {"to": "field", "label": "Field view"},
+    "field_drift": {"to": "field", "label": "Field view"},
     "altitude": {"to": "run", "label": "Run"},
     "device_lost": {"to": "devices", "label": "Devices"},
     "run_error": {"to": "run", "label": "Run"},
@@ -109,6 +112,8 @@ REOPEN_S = 600.0
 #: A non-critical item reopened within this time of its last tone gets no new
 #: tone and no new log line (a value flapping across its threshold all night).
 REOPEN_QUIET_S = 900.0
+#: S93: the run's first measured subs whose median place the drift is measured from.
+DRIFT_REFERENCE = 3
 #: Items kept in the history.
 HISTORY_MAX = 200
 #: Items of one run kept for its wrap-up, and the runs kept.
@@ -217,6 +222,7 @@ class Thresholds:
     no_frame_margin_s: float = 60.0
     altitude_warn_min: float = 15.0
     disk_minutes: float = 30.0
+    drift_px: float = 100.0
 
     KEYS = {
         "consecutive": "alerts.consecutive_frames",
@@ -228,6 +234,7 @@ class Thresholds:
         "no_frame_margin_s": "alerts.no_frame_margin_s",
         "altitude_warn_min": "alerts.altitude_warn_min",
         "disk_minutes": "alerts.disk_minutes",
+        "drift_px": "alerts.field_drift_px",
     }
 
     @classmethod
@@ -496,6 +503,9 @@ class NightRules:
         self._comps_recent: deque[tuple[int | None, int]] = deque(maxlen=20)
         self.tracker_streak = _Streak()
         self._tracker_reasons: deque[str] = deque(maxlen=20)
+        self.drift_streak = _Streak()
+        #: The target's place on the run's first ``DRIFT_REFERENCE`` measured subs: (t, x, y).
+        self._places: list[tuple[float, float, float]] = []
         # no new frame: the save times of the subs (a client learns of a frame at its save)
         self._starts: deque[float] = deque(maxlen=CADENCE_KEEP + 1)
         self.last_start: float | None = None
@@ -748,6 +758,44 @@ class NightRules:
                 )
             )
         return out
+
+    def add_place(self, xy: Any, n: int | None, t: float | None) -> list[Signal]:
+        """Where a measured sub had the target (green px): S93, the field moved."""
+        if t is None or not isinstance(xy, (list, tuple)) or len(xy) != 2:
+            return []
+        x, y = float(xy[0]), float(xy[1])
+        if not (math.isfinite(x) and math.isfinite(y)):
+            return []
+        if len(self._places) < DRIFT_REFERENCE:
+            self._places.append((t, x, y))
+            return []
+        t0, x0, y0 = (_median([p[i] for p in self._places]) for i in range(3))
+        moved = math.hypot(x - x0, y - y0)
+        limit, k = self.th.drift_px, self.th.consecutive
+        verdict = self.drift_streak.feed(moved > limit, k)
+        if verdict == "fire":
+            rate = moved / (t - t0) * 3600.0 if t > t0 else 0.0
+            return [
+                Signal(
+                    "field_drift",
+                    "field_drift",
+                    True,
+                    title=f"The target moved {_int(moved)} px on the sensor since the run's "
+                    f"first frames ({_int(rate)} px/h)",
+                    short=f"Field moved {_int(moved)} px",
+                    detail=f"Rule: more than {_int(limit)} px, {k} frames in a row. The sensor "
+                    "does not respond evenly, so a moving field adds a slow trend to the "
+                    "curve. A better polar alignment reduces it; so does re-centring the "
+                    "target, away from an event being timed.",
+                    values={"moved_px": round(moved, 1), "px_per_h": round(rate, 1), "max": limit},
+                    since=t,
+                    frame=n,
+                )
+            ]
+        if verdict == "clear":
+            why = f"The target is back within {_int(limit)} px for {k} frames."
+            return [Signal("field_drift", "field_drift", False, why=why)]
+        return []
 
     def add_skipped(self, reason: str, n: int | None, t: float | None) -> list[Signal]:
         """A Light sub without a point (photometry skipped): the tracker rule."""
@@ -1579,7 +1627,8 @@ class AttentionService:
             run.measured_seqs.append(seq)
             run.frames_measured += 1
             n, t = run.sub_by_seq.get(seq, (None, None))
-            self._apply(run.rules.add_measured(run.pending_comps.pop(seq, None), n, t))
+            signals = run.rules.add_measured(run.pending_comps.pop(seq, None), n, t)
+            self._apply(signals + run.rules.add_place(last.get("target_xy"), n, t))
         elif state == "skipped":
             key = str(status.get("message") or "")
             if key == run.last_skip:

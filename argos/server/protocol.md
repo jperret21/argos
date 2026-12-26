@@ -2680,6 +2680,7 @@ PhotometryStatus = {"type": "photometry",
                              "filter": string,            // its filter token (S49)
                              "aperture_px": float, "fwhm_px": float,   // green px
                              "anchors": int|null,         // tracker anchors used
+                             "target_xy": [x, y]|null,    // S93: where it was measured, green px
                              "tracking": {"rot_deg", "dx", "dy",       // green px
                                           "residual_px"}|null}|null,
                     "lock": {"frame_seq": int,           // S48: the last lock check
@@ -2845,7 +2846,8 @@ PlanRecord = {"plan": Plan,
                           "estimate_s": number,      // sequencer.estimated_duration_s
                           "per_step_s": [number],    // one pass, 0 for a step that does not run
                           "start_utc": string,       // start_at_utc when in the future, else now
-                          "end_utc": string},        // start_utc + estimate_s
+                          "end_utc": string,         // start_utc + estimate_s, at most stop_at_utc
+                          "stop_at_utc": string|null},   // S92: metadata.stop_at_utc still ahead
               "issues": [Issue],
               "ready": bool,                         // no issue of level "error"
               "locked": bool, "locked_reason": string|null,   // a run is active (Q-P9)
@@ -2884,6 +2886,8 @@ Qt editor would clamp or substitute is an issue instead:
 | `interval_ignored` | warning | an interval on a step with a cadence: the cadence wins (P2) |
 | `no_object` | warning | empty object name (Qt readiness "Object name required"; frames say "Unknown") |
 | `start_in_past` | warning | `start_at_utc` already passed: Start runs at once |
+| `stop_in_past` | warning | `metadata.stop_at_utc` is not after the start: ignored, the run takes all its frames (S92) |
+| `ends_before_stop` | warning | the frames end 1 min or more before `metadata.stop_at_utc` (S92) |
 | `light_filters` | warning | the enabled Light steps use two filters or more (two names of one filter token count once): "Light steps use 2 filters (IR and LP): each star gets one light curve and one CSV per filter." (release S49, the Qt editor's words; `step` null, `field` `filter_name`) |
 
 Ranges: the connected camera's limits as Qt's `set_camera_limits`
@@ -3017,15 +3021,16 @@ config key `site.min_altitude_deg` (default 30°) unless the query gives one
 Exoplanet = {"planet_name", "host_name", "ra_hours", "dec_deg", "period_days",
              "epoch_bjd_tdb", "duration_hours": number|null, "depth_percent": number|null,
              "period_error_days": number|null, "epoch_error_days": number|null,
-             "epoch_system", "source", "retrieved_utc"}
+             "epoch_system", "source", "retrieved_utc",
+             "epoch_doubt_s": number|null}   // S92: 69 for "BJD" alone (scale not stated)
 ```
 
 `lookup` is `exoplanets.lookup_exoplanet` (the cache first, then at most two
 NASA Exoplanet Archive queries of 12 s each; a result is cached in
 `data_paths.exoplanet_cache`). Errors, with the core's text: an empty query
 `400 invalid_argument`; no such planet `404 not_found`; no network answer
-`502 lookup_failed`; a planet whose ephemeris cannot be used (no BJD_TDB
-epoch, missing or invalid column) `422 ephemeris_unusable`. `suggest` is
+`502 lookup_failed`; a planet whose ephemeris cannot be used (an epoch
+neither BJD_TDB nor plain "BJD", S92, missing or invalid column) `422 ephemeris_unusable`. `suggest` is
 `cached_exoplanet_suggestions`: offline, names from the cache only. The
 request runs off the event loop; a client that gives up simply ignores the
 answer (the lookup still fills the cache).
@@ -3073,12 +3078,13 @@ own errors (A42).
 
 `POST /api/transit/plan` predicts the same way, builds
 `make_transit_sequence` (`transit.py:71-122`: one Light step, the count to
-cover the window at the cadence, autofocus and dither off, the 13 metadata
-keys) and makes it the draft, its object the host star (the observation
+cover the window at the cadence, autofocus and dither off, the 14 metadata
+keys, `epoch_system` among them) and makes it the draft, its object the host star (the observation
 follows, as Qt's `load_plan`; the host becomes the catalogue target with
 programme `exoplanet` unless it already is, as Qt's Find did), its metadata
 kept for that object (S5), its `start_at_utc` the coverage start (Q-P2; Qt
-P7: Start ran at once), said in `notes`. `filter_name` defaults to the first
+P7: Start ran at once), said in `notes`. Its metadata also gets `stop_at_utc`, the
+coverage end: the run ends there, `completed`, whatever frames are left (S92). `filter_name` defaults to the first
 slot that passes light. An exposure ≤ 0 or a cadence shorter than the
 exposure is `400` with the core's text; a gain or exposure outside the
 camera range becomes the plan's issue, never clamped. `409 run_active`
@@ -3454,6 +3460,7 @@ run, the running plan) against the devices and folders, worst level first;
 | `plan` | frames and estimate | a plan warning (one note per issue, `plan:<code>[:<step>]`) | a plan error (`plan:<code>[:<step>]`); a Light / Flat step on the opaque slot (S7) |
 | `start_at` | now, or the scheduled time | already passed (starts at once) | not a time, or > 24 h ahead |
 | `object` | the plan's object | no object name (files say "Unknown", as Qt) | — |
+| `clock` | S94: the computer's clock is within 1 s of an internet time server (one SNTP question, kept 10 min; the answer waits 1.5 s at most) | further off ("3.0 s fast"), or not checked: no answer, or `clock.check_online` off | — |
 | `mount` | connected, tracking | not connected (no pointing in the FITS); parked, idle or slewing with Light frames | — |
 | `site` | set (name) | not set (X2: no BJD_TDB, the mount's airmass, no altitude check); the site check (X3) disagrees with the mount | — |
 | `wheel` | every step's slot exists | no wheel and Light / Flat steps (FITS `FILTER` unverified) | a slot the wheel does not have |
@@ -3636,6 +3643,7 @@ BaselineFrom   = {"frames": int,              // B of the run that made it
 | `star_drop` | attention | condition | stars < S × the filter's star baseline (the median of the same B subs), K in a row | K in a row at or over | — |
 | `comps_low` | attention | condition | the target's point used fewer than C comparisons, K measured subs in a row (subs without a target point do not count) | K in a row with C or more | Field |
 | `tracker_lost` | attention | condition | K Light subs in a row got no point because the stars are not where the solution puts them: photometry `reason` `field_lost` (S35) or `lock_lost` (S48, below) | K subs in a row measured | Field |
+| `field_drift` | attention | condition | S93: the target is more than P px (green) from its median place on the run's first 3 measured subs, K measured subs in a row (`values`: `moved_px`, `px_per_h`, `max`) | K in a row back within P | Field |
 | `altitude` | attention | condition | the target is below `site.min_altitude_deg` (30° when unset) now, or will be within A min (checked every 60 s; Light runs only: a plan with no enabled Light step has none, as the preflight's "Calibration frames only"). "Now" is the mount's altitude when the mount points within 1° of the target, else the Settings site's; "within A min" is extrapolated from the Settings site only while the site check (`site_check.state`) is not `mismatch`. With a mismatching site and no mount reading on the target: no verdict (RR Lyr 2026-09-25: 13.9° from the wrong site while the mount read 75°). The detail says where "now" came from | above the limit + 0.5° and not below within A min | Run |
 | `disk` | attention | condition | free space of the run folder's disk < the subs of D min at the cadence, or of the run's remaining frames (`frames_total` − saved) when fewer (the newest sub's file size) | free ≥ 1.1 × that | — |
 | `device_lost` | critical | condition | a mount or focuser connected when the run started is no longer connected (a camera or wheel lost ends the run: `run_error`) | connected again | Devices |
@@ -3662,6 +3670,7 @@ Thresholds are config keys, category `alerts` (`GET /api/config` meta;
 | `alerts.no_frame_margin_s` | 60 | 0-3600 s | M |
 | `alerts.altitude_warn_min` | 15 | 0-180 min | A |
 | `alerts.disk_minutes` | 30 | 1-600 min | D |
+| `alerts.field_drift_px` | 100 | 10-1000 px | P |
 | `alerts.keep_awake` | `true` | — | Keep the computer awake during a run (below) |
 
 Defaults are `functional-spaces.md` §4.10 (replayed on the 2026-09-25
@@ -4533,6 +4542,7 @@ RerunResult = {"out_dir": path, "folder": string, "source": Source,   // open it
                "frames_resolved": int, "frames_unanchored": int, "frames_unverified": int,
                "frames_rotation_solved": int,   // S69 (a): re-solved, the field turned > 2°
                "stars_off_centre": int,         // S69 (b): comparison/check rows > 1 px off
+               "frames_previous_solution": int, // S91: 1 or 2 anchors, own solve failed: the previous frame's
                "frames_rotation_unsolved": int, // S69 (a): such a re-solve failed (tracker kept)
                "frames_no_target_point": int,   // S69 (b): every comparison off-centre
                "stars_no_proper_motion": int,   // S89: Gaia did not answer, measured at the catalogue position

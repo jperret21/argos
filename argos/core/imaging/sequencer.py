@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
@@ -225,6 +226,22 @@ def estimated_duration_s(plan: SequencePlan) -> float:
         if s.enabled and s.count > 0
     )
     return per_pass * max(1, plan.repeat)
+
+
+#: Metadata key: when the run stops, whatever frames are left (a transit's coverage end).
+STOP_AT_KEY = "stop_at_utc"
+
+
+def planned_stop(metadata: dict) -> datetime | None:
+    """The plan's stop time (aware UTC), None without a readable one."""
+    text = metadata.get(STOP_AT_KEY)
+    if not isinstance(text, str):
+        return None
+    try:
+        when = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when.astimezone(timezone.utc) if when.tzinfo is not None else None
 
 
 def plan_to_dict(plan: SequencePlan) -> dict:

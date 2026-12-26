@@ -423,7 +423,7 @@ class Night:
         )
         return self.frame_seq
 
-    def measured(self, seq: int, comps: int) -> None:
+    def measured(self, seq: int, comps: int, xy: list | None = None) -> None:
         self.publish(
             "photometry_point",
             {"type": "photometry_point", "frame_seq": seq, "role": "target",
@@ -432,7 +432,7 @@ class Night:
         self.publish(
             "photometry",
             {"type": "photometry", "state": "measured", "reason": None,
-             "message": f"1 point(s) on frame #{seq}", "last": {"frame_seq": seq}},
+             "message": f"1 point(s) on frame #{seq}", "last": {"frame_seq": seq, "target_xy": xy}},
         )  # fmt: skip
 
     def skipped(self, seq: int, reason: str = "field_lost") -> None:
@@ -660,6 +660,7 @@ def test_the_thresholds_are_config_keys_in_the_alerts_category(night):
         "alerts.consecutive_frames", "alerts.baseline_frames", "alerts.hfd_factor",
         "alerts.star_factor", "alerts.comparisons_min", "alerts.no_frame_factor",
         "alerts.no_frame_margin_s", "alerts.altitude_warn_min", "alerts.disk_minutes",
+        "alerts.field_drift_px",
     }  # fmt: skip
     assert [o["value"] for o in alerts["alerts.sound"]["options"]] == ["off", "soft", "normal"]
     answer = night.client.patch(
@@ -1225,3 +1226,43 @@ def test_a_server_restart_starts_fresh(make_client, tmp_path):
     second = Night(make_client(config_dir=tmp_path / "config"))
     state = _run(second, "20260925T210453Z", RUN_2, [26.5, 24.7, 39.2])
     assert "hfd_rise" not in active_rules(state) and state["baselines"] == []
+
+
+def test_a_moving_field_is_said_once_with_its_rate_and_a_still_one_never_s93():
+    """S93: RR Lyr 2026-09-25 crossed the sensor at about 290 px/h and nothing said it."""
+
+    def run(rate, jitter=0.6):
+        rules = NightRules()
+        out = []
+        for i in range(200):
+            t = 51.5 * i
+            wobble = jitter * (-1) ** i
+            xy = [900.0 + rate * t / 3600.0 + wobble, 500.0]
+            out += rules.add_place(xy, i + 1, RUN_START + t)
+        return out
+
+    (alert,) = run(290.0)
+    assert alert.rule == "field_drift" and alert.on
+    assert alert.values["px_per_h"] == pytest.approx(290.0, rel=0.03)
+    assert 100.0 < alert.values["moved_px"] < 115.0
+    assert run(0.0) == [] and run(30.0) == []
+
+
+def test_one_wild_place_neither_fires_nor_spoils_the_reference_s93():
+    rules = NightRules()
+    for i, x in enumerate([900.0, 1400.0, 900.0, 901.0, 1500.0, 1500.0, 900.0]):
+        assert rules.add_place([x, 500.0], i + 1, RUN_START + 60.0 * i) == []
+    assert rules.add_place(None, 8, RUN_START) == []
+
+
+def test_recentring_clears_the_drift_and_the_service_reads_it_s93(night):
+    night.start()
+    for n in range(1, 10):
+        night.measured(night.sub(n), comps=5, xy=[900.0 + 25.0 * n, 500.0])
+    state = night.settle()
+    item = state["active"][0]
+    assert item["rule"] == "field_drift" and item["level"] == "attention"
+    assert item["action"]["to"] == "field"
+    for n in range(10, 13):
+        night.measured(night.sub(n), comps=5, xy=[950.0, 500.0])
+    assert "field_drift" not in active_rules(night.settle())

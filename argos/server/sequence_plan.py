@@ -43,6 +43,7 @@ from argos.core.imaging.sequencer import (
     SequencePlan,
     SequenceStep,
     estimated_duration_s,
+    planned_stop,
     plan_from_dict,
     plan_to_dict,
     total_frames,
@@ -535,7 +536,36 @@ def plan_issues(
                 "The scheduled start has passed: Start runs at once.",
             )
         )
+    issues += _stop_issues(plan, now)
     return issues
+
+
+def _stop_issues(plan: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
+    """A prepared transit's stop time that has passed, or that the frames do not reach."""
+    stop = planned_stop(plan["metadata"])
+    if stop is None:
+        return []
+    start = _run_start(plan, now)
+    if stop <= start:
+        code, text = "stop_in_past", (
+            f"The prepared window ended {stop:%Y-%m-%d %H:%M} UTC: the run takes all its "
+            "frames. Prepare the transit again for tonight's window."
+        )
+    else:
+        short_s = (stop - start).total_seconds() - estimated_duration_s(core_plan(plan))
+        if short_s < 60.0:
+            return []
+        code, text = "ends_before_stop", (
+            f"The frames may end {short_s / 60.0:.0f} min before the end of the prepared "
+            f"window ({stop:%H:%M} UTC): raise the count."
+        )
+    return [_issue(None, "steps", code, "warning", text)]
+
+
+def _run_start(plan: dict[str, Any], now: datetime) -> datetime:
+    """``start_at_utc`` when in the future, else now."""
+    scheduled = parse_utc(plan["start_at_utc"]) if plan.get("start_at_utc") else now
+    return max(scheduled, now)
 
 
 def derived_values(plan: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -550,13 +580,13 @@ def derived_values(plan: dict[str, Any], now: datetime) -> dict[str, Any]:
         for step in core.steps
     ]
     estimate = estimated_duration_s(core)
-    start = now
-    if plan.get("start_at_utc"):
-        scheduled = parse_utc(plan["start_at_utc"])
-        if scheduled > now:
-            start = scheduled
+    start = _run_start(plan, now)
+    stop = planned_stop(plan["metadata"])
+    if stop is not None and stop <= start:
+        stop = None  # passed: the run takes all its frames
     try:
-        end = utc_iso(datetime.fromtimestamp(start.timestamp() + estimate, tz=timezone.utc))
+        when = datetime.fromtimestamp(start.timestamp() + estimate, tz=timezone.utc)
+        end = utc_iso(min(when, stop) if stop is not None else when)
     except (OverflowError, OSError, ValueError):
         end = None  # an estimate beyond the calendar: the issues say why
     return {
@@ -565,6 +595,7 @@ def derived_values(plan: dict[str, Any], now: datetime) -> dict[str, Any]:
         "per_step_s": per_step,
         "start_utc": utc_iso(start),
         "end_utc": end,
+        "stop_at_utc": utc_iso(stop) if stop is not None else None,
     }
 
 

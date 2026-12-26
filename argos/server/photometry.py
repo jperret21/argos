@@ -1234,6 +1234,15 @@ class PhotometryService:
         return request.solved_seq is not None and request.frame_seq - request.solved_seq == 1
 
     @staticmethod
+    def _target_xy(tset: TargetSet, tracked) -> list[float] | None:
+        """S93: where the first target was measured (green px), None without one."""
+        for star in tset.by_role(ROLE_TARGET)[:1]:
+            x, y = tracked.world_to_pixel_deg(star.ra_deg, star.dec_deg)
+            if math.isfinite(float(x)) and math.isfinite(float(y)):
+                return [round(float(x), 2), round(float(y), 2)]
+        return None
+
+    @staticmethod
     def _fresh_lock(tset: TargetSet, tracked, request: MeasureRequest) -> bool:
         """The frame is measured through a solution of this sub or the previous one
         (``solved_seq`` = ``frame_seq`` or ``frame_seq - 1``), and the tracker moved no
@@ -1539,6 +1548,7 @@ class PhotometryService:
                 "aperture_px": r_ap,
                 "fwhm_px": fwhm,
                 "anchors": tracker.anchors_used if tracker is not None else None,
+                "target_xy": self._target_xy(tset, tracked),
                 "tracking": (
                     {
                         "rot_deg": tracker.transform.rotation_deg,

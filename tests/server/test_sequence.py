@@ -291,6 +291,28 @@ def test_a_start_time_already_passed_starts_now(seq):
     wait_state(seq, "idle")
 
 
+def test_a_run_stops_at_the_planned_end_at_any_cadence_s92(seq):
+    """S92: 13 s planned and 20 s real made a 3.8 h transit run last 6 h: only the count
+    ended it. The run now ends at the coverage end, complete, its end action done."""
+    end = datetime.now(timezone.utc) + timedelta(seconds=2.0)
+    put_plan(seq, steps=[light(count=500)], metadata={"stop_at_utc": end.isoformat()})
+    assert "Stops at" in checks(seq)["stop_at"]["message"]
+    start(seq)
+    done = wait_state(seq, "idle", timeout=20)
+    result = done["last_result"]
+    assert result["completed"] and 0 < result["frames_saved"] < 500, result
+    assert "the planned end" in result["message"]
+    assert datetime.fromisoformat(result["ended_utc"].replace("Z", "+00:00")) >= end
+
+
+def test_a_planned_end_already_passed_never_cuts_a_run_s92(seq):
+    past = (datetime.now(timezone.utc) - timedelta(hours=20)).isoformat()
+    put_plan(seq, steps=[light(count=2)], metadata={"stop_at_utc": past})
+    start(seq)
+    result = wait_state(seq, "idle")["last_result"]
+    assert result["frames_saved"] == 2 and result["message"] == "Sequence complete."
+
+
 # -- refusals, S7, no silent clamp ----------------------------------------------------
 
 

@@ -283,6 +283,8 @@ class BatchResult:
     frames_no_target_point: int = 0
     #: S69 (a): re-solves for rotation that failed: the apertures followed the tracker.
     frames_rotation_unsolved: int = 0
+    #: S91: guided by 1 or 2 stars, own solve failed: the previous frame's solution.
+    frames_previous_solution: int = 0
     #: S67: frames with no detection (a target below SNR 3, or its zero point more than
     #: 1 mag from its median over the run): their points flagged suspect.
     frames_no_detection: int = 0
@@ -360,6 +362,7 @@ class BatchRun:
         self._rotation_attempted: float | None = None
         self._rotation_failed_logged = False
         self._frames_rotation_unsolved = 0
+        self._frames_previous_solution = 0
         self._stars_off_centre = 0
         self._off_centre_logged = False
         self._repaired = RepairedPixels()  # S86
@@ -433,6 +436,7 @@ class BatchRun:
                 stars_off_centre=self._stars_off_centre,
                 frames_no_target_point=self._frames_no_target_point,
                 frames_rotation_unsolved=self._frames_rotation_unsolved,
+                frames_previous_solution=self._frames_previous_solution,
                 frames_no_detection=self._frames_no_detection,
                 stars_no_proper_motion=len(self._req.proper_motions_unanswered),
             )
@@ -533,6 +537,7 @@ class BatchRun:
                 stars_off_centre=self._stars_off_centre,
                 frames_no_target_point=self._frames_no_target_point,
                 frames_rotation_unsolved=self._frames_rotation_unsolved,
+                frames_previous_solution=self._frames_previous_solution,
                 frames_no_detection=self._frames_no_detection,
                 frames_header_airmass=self._frames_header_airmass,
                 frames_site_wrong=self._frames_site_wrong,
@@ -892,6 +897,7 @@ class BatchRun:
         if fresh:  # verified on the previous frame's solution (S56 as amended)
             self._reference, self._reference_index, self._tracker, self._anchor_stars = kept
             self._unverified_logged = False
+            self._frames_previous_solution += 1
             return wcs, True, before
         self._frames_unverified += 1
         if not self._unverified_logged:
@@ -1794,6 +1800,15 @@ class RerunService:
                     " ensemble; their points are flagged suspect (S69).",
                 )
             )
+        if result.frames_previous_solution:
+            notes.append(
+                (
+                    "warning",
+                    f"Guided by 1 or 2 stars, {plural(result.frames_previous_solution, 'frame')} "
+                    "did not solve and used the previous frame's solution: if the field "
+                    "turned, the apertures are slightly off. Not flagged.",
+                )
+            )
         if result.frames_rotation_unsolved:
             notes.append(
                 (
@@ -1893,6 +1908,7 @@ class RerunService:
             "frames_rotation_solved": result.frames_rotation_solved,
             "stars_off_centre": result.stars_off_centre,
             "frames_rotation_unsolved": result.frames_rotation_unsolved,
+            "frames_previous_solution": result.frames_previous_solution,
             "frames_no_target_point": result.frames_no_target_point,
             "stars_no_proper_motion": result.stars_no_proper_motion,
             "frames_no_detection": result.frames_no_detection,
