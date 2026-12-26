@@ -95,7 +95,9 @@ class FlatMeasure:
     cells: np.ndarray
 
 
-def _colours(raw: np.ndarray, bayer: str | None) -> dict[str, list[np.ndarray]]:
+def colours(raw: np.ndarray, bayer: str | None) -> dict[str, list[np.ndarray]]:
+    """The pixels of each colour, as views: ``{"G": [G1, G2], "R": [...], "B": [...]}``, or
+    ``{"L": [raw]}`` for a mono camera."""
     pattern = str(bayer or "").strip().upper()
     if sorted(pattern) != ["B", "G", "G", "R"]:
         return {"L": [raw]}
@@ -106,7 +108,13 @@ def _colours(raw: np.ndarray, bayer: str | None) -> dict[str, list[np.ndarray]]:
     return planes
 
 
-def _cells(plane: np.ndarray) -> np.ndarray:
+def histogram(parts: list[np.ndarray]) -> np.ndarray:
+    """How many 16-bit pixels of one colour have each value."""
+    return np.sum([np.bincount(p.ravel(), minlength=65_536) for p in parts], axis=0)
+
+
+def cells(plane: np.ndarray) -> np.ndarray:
+    """Medians of ``CELLS`` × ``CELLS`` parts of a plane."""
     rows = np.array_split(np.arange(plane.shape[0]), CELLS)
     columns = np.array_split(np.arange(plane.shape[1]), CELLS)
     return np.array(
@@ -119,12 +127,11 @@ def measure(raw: np.ndarray, bayer: str | None, limits: Limits) -> FlatMeasure:
     raw = np.asarray(raw)
     if raw.ndim != 2 or raw.dtype != np.uint16 or min(raw.shape) < 2 * CELLS:
         raise ValueError(f"not a raw 16-bit frame: {raw.dtype} {raw.shape}")
-    planes = _colours(raw, bayer)
+    planes = colours(raw, bayer)
     levels: dict[str, float] = {}
     bright = saturated = 0.0
     for colour, parts in planes.items():
-        histogram = sum(np.bincount(p.ravel(), minlength=65_536) for p in parts)
-        cumulative = np.cumsum(histogram)
+        cumulative = np.cumsum(histogram(parts))
         n = int(cumulative[-1])
         levels[colour] = float(np.searchsorted(cumulative, 0.5 * n))
         bright = max(bright, float(np.searchsorted(cumulative, 0.999 * n)))
@@ -133,8 +140,8 @@ def measure(raw: np.ndarray, bayer: str | None, limits: Limits) -> FlatMeasure:
     judged = "G" if "G" in planes else "L"
     parts = planes[judged]
     plane = sum(p.astype(np.float32) for p in parts) / len(parts) - limits.pedestal
-    cells = _cells(plane)
-    mean = float(cells.mean())
+    levels_map = cells(plane)
+    mean = float(levels_map.mean())
     return FlatMeasure(
         levels=levels,
         level=levels[judged],
@@ -142,7 +149,7 @@ def measure(raw: np.ndarray, bayer: str | None, limits: Limits) -> FlatMeasure:
         saturated=saturated,
         rows=plane.mean(axis=1),
         columns=plane.mean(axis=0),
-        cells=cells / mean if mean > 0 else np.ones_like(cells),
+        cells=levels_map / mean if mean > 0 else np.ones_like(levels_map),
     )
 
 
