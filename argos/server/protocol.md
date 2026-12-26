@@ -4321,7 +4321,8 @@ AavsoPreview = {"source": Source, "object": string|null,
                 "unverified_lock": int,            // (W7 fix) rows on a few-anchor frame (S56)
                 "flagged_points": [{"key", "index", "jd_utc", "mag", "mag_err", "flags"}],  // both, named
                 "warnings": [{"code": "airmass_wrong_site"|"recorder_flagged"|"unverified_lock"
-                                     |"error_unknown",   // S90: MERR is "na", the camera's e-/ADU not known
+                                     |"error_unknown"    // S90: MERR is "na", the camera's e-/ADU not known
+                                     |"error_unverified", // S90: MERR written, that e-/ADU never measured
                               "count": int, "message": string}],   // (W7 fix) shown with the glyph
                 "airmass": {"source": "csv"|"header",   // (S66) "header": AMASS is the header AIRMASS
                             "state": "ok"|"mismatch", "message": string|null},

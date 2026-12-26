@@ -287,7 +287,7 @@ def test_lightcurve_csv_round_trip(tmp_path) -> None:
     path = tmp_path / "sub" / "photometry.csv"
     lc.to_csv(path)
     rows = list(csv.reader(path.open()))
-    assert rows[0][0] == "jd_utc" and rows[0][-1] == "gain_known"
+    assert rows[0][0] == "jd_utc" and rows[0][-1] == "gain_status"
     assert "bjd_tdb" in rows[0]
     assert "suspect" in rows[0]  # the PSF-support flag reaches the export
     assert len(rows) == 3  # header + 2 points

@@ -1509,7 +1509,7 @@ class PhotometryService:
                     flagged,
                     airmass_site=star_site,
                     own_airmass=own_airmass,
-                    gain_known=params.gain_known,
+                    gain_status=params.gain_status,
                 )
                 if point.no_detection:
                     no_detection.append(res.star.auid or res.star.display_name)
@@ -1621,7 +1621,7 @@ class PhotometryService:
         *,
         airmass_site: tuple[float, float] | None = None,
         own_airmass: bool = True,
-        gain_known: bool = True,
+        gain_status: str = "",
     ) -> LcPoint:
         """``_emit_live_point`` (1700-1765): the point, its (star, filter) curve (S49),
         its CSV, its event. ``unverified``: the frame's lock rests on fewer than 3
@@ -1666,7 +1666,7 @@ class PhotometryService:
             ),
             relative_flux=res.relative.flux_ratio if res.relative else None,
             relative_flux_err=res.relative.flux_ratio_err if res.relative else None,
-            gain_known=gain_known,
+            gain_status=gain_status,
         )
         flag = no_detection_rule()
         if flag is not None:  # S85 (GUARD): S67's per-target rule when the point is measured

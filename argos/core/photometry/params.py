@@ -144,9 +144,10 @@ class PhotometryParams:
         return getattr(self.egain, "source", None)
 
     @property
-    def gain_known(self) -> bool:
-        """False: ``egain`` is only a placeholder, and so are the errors (S90)."""
-        return self.egain_source != camera_egain.SOURCE_UNKNOWN
+    def gain_status(self) -> str:
+        """How far ``egain``, and so the errors, can be trusted (``Egain.status``, S90);
+        empty for a plain number."""
+        return getattr(self.egain, "status", "")
 
     def with_frame(
         self,

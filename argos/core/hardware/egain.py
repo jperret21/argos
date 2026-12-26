@@ -42,6 +42,13 @@ SOURCE_CALIBRATION = "PTC file"
 #: No measurement, no driver value and no reference curve: the value is only a placeholder.
 SOURCE_UNKNOWN = "not known"
 
+#: How far an e-/ADU can be trusted (S90): measured on this camera model or by the observer;
+#: only told by the driver, a reference curve or a file (the S30 Pro's driver says 0.8 where
+#: 0.228 is measured); or not known at all.
+GAIN_MEASURED = "measured"
+GAIN_UNVERIFIED = "unverified"
+GAIN_UNKNOWN = "unknown"
+
 #: Gain settings already warned about (one warning per process and gain).
 _warned: set[tuple[str, int]] = set()
 
@@ -57,6 +64,16 @@ class Egain(float):
         obj.source = source
         obj.read_noise_e = read_noise_e
         return obj
+
+    @property
+    def status(self) -> str:
+        """``GAIN_MEASURED``, ``GAIN_UNVERIFIED`` or ``GAIN_UNKNOWN``."""
+        if self.source == SOURCE_UNKNOWN:
+            return GAIN_UNKNOWN
+        told = self.source in (SOURCE_DRIVER, SOURCE_HEADER) or self.source.endswith(
+            (" ref", " ref fallback")
+        )
+        return GAIN_UNVERIFIED if told else GAIN_MEASURED
 
     def __reduce__(self):  # pickling and copying keep the source
         return (Egain, (float(self), self.source, self.read_noise_e))

@@ -936,7 +936,7 @@ A run writes one CSV per star and filter in its `photometry/` folder;
 | `relative_comps_used` | count | comparisons behind $\rho$ in this row |
 | `saturated` | bool | the §3.5 saturation flag |
 | `suspect` | bool | any reason of §3.5: a hot pixel, a repaired pixel under the star, an unverified lock, a star off its aperture centre, a contradicted dominant comparison, a target without a detection |
-| `gain_known` | bool | 0 when the camera's e⁻/ADU was not known: `mag_err`, `formal_mag_err` and `relative_flux_err` are then computed with a placeholder of 1.0 and mean nothing. Absent before 0.5.1 |
+| `gain_status` | — | how far the camera's e⁻/ADU behind the errors can be trusted: `measured`; `unverified` (from the driver, a file's `EGAIN` or a reference curve: the errors may be wrong by a large factor); `unknown` (a placeholder of 1.0: `mag_err`, `formal_mag_err` and `relative_flux_err` mean nothing). Absent before 0.5.1 |
 
 ```{note}
 **The two ensemble counts are both here because they genuinely differ.** The
@@ -989,7 +989,7 @@ regenerates the file correctly.
 |---|---|
 | `NAME` | the target's name, upper case |
 | `DATE` | `jd_utc`, 6 decimals (0.086 s steps) |
-| `MAG`, `MERR` | `mag` and `mag_err` (the systematic floor included), 4 decimals; `MERR` is `na` when the camera's e⁻/ADU was not known (the preview says so) |
+| `MAG`, `MERR` | `mag` and `mag_err` (the systematic floor included), 4 decimals; `MERR` is `na` when the camera's e⁻/ADU was not known; the preview says so, and warns when it was never measured |
 | `FILT` | `photometry.default_band`, `TG` by default |
 | `TRANS`, `MTYPE` | `NO` (untransformed), `STD` |
 | `CNAME`, `CMAG` | `ENSEMBLE`, `na` |

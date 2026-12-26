@@ -879,26 +879,34 @@ def test_a_re_run_does_not_depend_on_the_active_telescope_s90(rerun_client, monk
     assert scales == ["s30pro"] * 3
 
 
-def test_an_unknown_gain_gives_no_merr_s90(rerun_client):
-    """An S50 Pro frame without EGAIN: never the active S30 Pro's gain, and MERR ``na``."""
+@pytest.mark.parametrize(
+    ("telescope", "driver_said", "status", "merr_na", "warned"),
+    [
+        ("ZWO Seestar S50 Pro", False, "unknown", True, ["error_unknown"]),
+        ("ZWO Seestar S50 Pro", True, "unverified", False, ["error_unverified"]),
+        ("ZWO Seestar S30 Pro", True, "measured", False, []),
+    ],
+)
+def test_the_export_says_how_far_the_error_can_be_trusted_s90(
+    rerun_client, telescope, driver_said, status, merr_na, warned
+):
+    """An S50 Pro frame never takes the selected S30 Pro's gain, and its MERR is ``na`` or
+    warned about; the S30 Pro's own measurement replaces what its driver wrote."""
     session = make_session(rerun_client.root)
-    _name_telescope(session, "ZWO Seestar S50 Pro")
+    _name_telescope(session, telescope)
     for path in (session / "lights").glob("*.fit"):
         with fits.open(path, mode="update") as hdul:
-            del hdul[0].header["EGAIN"]
-    rows = list(
-        csv.DictReader(
-            _rerun_csvs(rerun_client, session)["target_XX_Test_ir_000-AAA-001.csv"].splitlines()
-        )
-    )
-    assert [r["gain_known"] for r in rows] == ["0"] * 4
-    out = max(session.glob("photometry*"), key=lambda p: p.stat().st_mtime)
-    path = next(out.rglob("target_XX_Test_ir_000-AAA-001.csv"))
+            hdul[0].header["EGAIN"] = (0.8, "[e-/ADU] electron gain (driver)")
+            if not driver_said:
+                del hdul[0].header["EGAIN"]
+    name = "target_XX_Test_ir_000-AAA-001.csv"
+    rows = list(csv.DictReader(_rerun_csvs(rerun_client, session)[name].splitlines()))
+    assert [r["gain_status"] for r in rows] == [status] * 4
     preview = rerun_client.post(
         "/api/export/aavso/preview",
-        json={"source": {"kind": "import", "path": str(path)}},
+        json={"source": {"kind": "import", "path": str(next(session.rglob(name)))}},
         headers=AUTH,
     ).json()
     data = [ln.split(",") for ln in preview["head"].splitlines() if not ln.startswith("#")]
-    assert data and all(row[3] == "na" for row in data)
-    assert [(w["code"], w["count"]) for w in preview["warnings"]] == [("error_unknown", 4)]
+    assert data and all((row[3] == "na") == merr_na for row in data)
+    assert [(w["code"], w["count"]) for w in preview["warnings"]] == [(c, 4) for c in warned]

@@ -1007,7 +1007,7 @@ class BatchRun:
                 ),
                 relative_flux=res.relative.flux_ratio if res.relative else None,
                 relative_flux_err=res.relative.flux_ratio_err if res.relative else None,
-                gain_known=self._params.gain_known,
+                gain_status=self._params.gain_status,
             )
             lc = curves.setdefault(
                 key,

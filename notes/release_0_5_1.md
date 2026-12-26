@@ -76,9 +76,14 @@ Settings, not of the one that took the frame. A frame without a usable `EGAIN` a
 the selected telescope's e-/ADU, at the Camera form's gain.
 **What changed.** All of them follow the frame's `TELESCOP`. The observer's own linearity
 limit is kept. The same files give the same curves whatever telescope is selected (test).
-When the camera's e-/ADU is not known (an S50 Pro without a driver value or a
-photon-transfer file), the curve CSV says so in a new last column, `gain_known`, the AAVSO
-report has `MERR` = `na`, and the export preview warns.
+The curve CSV has a new last column, `gain_status`. When the camera's e-/ADU is not known (an
+S50 Pro without a driver value or a photon-transfer file) it says `unknown`, and the AAVSO
+report has `MERR` = `na`. When it was never measured for that telescope (driver, file or
+reference curve: S30, S50, S50 Pro) it says `unverified`, and `MERR` is still written. The
+export preview warns in both cases: on the S30 Pro the driver says 0.8 where 0.228 is
+measured.
+**Before any AAVSO report from an S50 Pro, measure its gain** (S73's method on its frames):
+a wrong gain also moves the magnitudes, see Limits.
 **Effect.** RR Lyr 2026-09-25, 24 frames, 7 stars, 168 points. With the S50 selected, 0.5.0's
 rule moved the magnitudes by up to 16 mmag (rms 3.1) and the errors by a factor of 0.84 to
 1.42; now nothing moves. With the S30 Pro selected, nothing changes.

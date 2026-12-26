@@ -2407,6 +2407,7 @@ class AcquisitionEngine(QObject):
                 flagged,
                 airmass_site=star_site,
                 own_airmass=own_airmass,
+                gain_status=params.gain_status,
             )
             if point.no_detection:
                 no_detection.append(res.star.auid or res.star.display_name)
@@ -2508,6 +2509,7 @@ class AcquisitionEngine(QObject):
         *,
         airmass_site: tuple[float, float] | None = None,
         own_airmass: bool = True,
+        gain_status: str = "",
     ) -> LcPoint:
         """Append one measured star to its (star, filter) curve + CSV and signal it.
 
@@ -2560,6 +2562,7 @@ class AcquisitionEngine(QObject):
             ),
             relative_flux=res.relative.flux_ratio if res.relative else None,
             relative_flux_err=res.relative.flux_ratio_err if res.relative else None,
+            gain_status=gain_status,
         )
         # S85: S67's per-target rule when the point is measured, not only at Review.
         flag_no_detection(point, res.star.role, getattr(res.phot, "snr", None))
