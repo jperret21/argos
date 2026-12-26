@@ -17,6 +17,8 @@ between two wrong answers is not better than saying nothing.
 
 from __future__ import annotations
 
+import re
+
 from argos.core.hardware import catalog
 from argos.core.hardware.profile import TelescopeProfile
 
@@ -24,6 +26,26 @@ from argos.core.hardware.profile import TelescopeProfile
 def _same_size(profile: TelescopeProfile, width: int, height: int) -> bool:
     """The same sensor, in either orientation: the S30 Pro's driver reports 2160×3840."""
     return sorted((width, height)) == sorted((profile.sensor_width_px, profile.sensor_height_px))
+
+
+#: A Seestar's model as its driver spells it: "Seestar S30 Pro_<id> Telephoto Camera".
+#: Not ``\b``: "_" is a word character, which would read that one as an S30.
+_MODEL = re.compile(
+    r"(?<![A-Z0-9])S(30|50)(?:[\s_-]*(PRO|PLUS))?(?![A-Z0-9])",
+    re.IGNORECASE,
+)
+
+
+def _is_wide_angle(camera_name: str) -> bool:
+    """The Seestar's second camera: it carries the model's name but is another sensor."""
+    return "wide" in (camera_name or "").lower()
+
+
+def _named_model(camera_name: str) -> str | None:
+    """Profile key of the Seestar model *camera_name* spells (``"s50pro"``), registered
+    or not, or ``None`` when it names none."""
+    found = _MODEL.search(camera_name or "")
+    return f"s{found[1]}{(found[2] or '').lower()}" if found else None
 
 
 def mismatches(
@@ -47,6 +69,16 @@ def mismatches(
             f"driver reports {width}×{height}, profile {profile.key} expects "
             f"{profile.sensor_width_px}×{profile.sensor_height_px}"
         )
+
+    if _is_wide_angle(camera_name):
+        found.append(f"{camera_name!r} is the wide-angle camera, not the telescope's")
+
+    model = _named_model(camera_name)
+    if model and model != profile.key:
+        note = f"the driver is a {camera_name!r}, profile {profile.key} is a {profile.name}"
+        if model not in catalog.PROFILES:
+            note += "; ARGOS has no profile for this model yet, so do not trust its photometry"
+        found.append(note)
 
     if camera_name and profile.sensor:
         # Drivers name cameras loosely ("ZWO Seestar S30 Pro", "IMX585",
@@ -74,6 +106,13 @@ def suggest(
     Returns ``None`` when nothing matches *and* when several do — an ambiguous
     suggestion would be worse than none, because the observer would trust it.
     """
+    if _is_wide_angle(camera_name):
+        return None
+
+    model = _named_model(camera_name)
+    if model:  # an S50 Pro has the S30 Pro's 3840×2160: its size must not name another
+        return catalog.PROFILES.get(model)
+
     if camera_name:
         upper = camera_name.upper()
         by_sensor = [p for p in catalog.PROFILES.values() if p.sensor and p.sensor.upper() in upper]

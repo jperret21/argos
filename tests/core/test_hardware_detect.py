@@ -77,3 +77,39 @@ def test_a_portrait_frame_is_the_same_sensor():
     assert detect.mismatches(catalog.S30_PRO, width=2160, height=3840) == ()
     assert detect.suggest(width=2160, height=3840).key == "s30pro"
     assert detect.mismatches(catalog.S30_PRO, width=1080, height=1920)
+
+
+def test_an_s50_pro_is_not_taken_for_an_s30_pro():
+    """Both have 3840×2160 pixels, at 2.30 and 3.74 arcsec each."""
+    name = "ZWO Seestar S50 Pro Telephoto Camera"
+    assert detect.suggest(camera_name=name, width=2160, height=3840) is None
+    found = detect.mismatches(catalog.S30_PRO, camera_name=name, width=2160, height=3840)
+    assert len(found) == 1 and "no profile for this model" in found[0]
+
+
+def test_the_model_in_the_name_separates_the_s30_and_the_s50():
+    assert detect.suggest(camera_name="Seestar S50", width=1080, height=1920).key == "s50"
+    assert detect.suggest(camera_name="Seestar S30", width=1080, height=1920).key == "s30"
+    assert detect.mismatches(catalog.S30, camera_name="Seestar S50", width=1080, height=1920)
+    assert not detect.mismatches(catalog.S50, camera_name="Seestar S50", width=1080, height=1920)
+
+
+def test_the_names_the_seestar_driver_really_uses():
+    """The serial after "_" made an S30 Pro read as an S30."""
+
+    def suggested(name):
+        found = detect.suggest(camera_name=name, width=2160, height=3840)
+        return found.key if found else None
+
+    s30_pro = "Seestar S30 Pro_ab12cd34 Telephoto Camera"
+    assert suggested(s30_pro) == "s30pro"
+    assert detect.mismatches(catalog.S30_PRO, camera_name=s30_pro, width=2160, height=3840) == ()
+    assert suggested("Seestar S50_ab12cd34 Telephoto Camera") == "s50"
+    assert suggested("Seestar S50 Pro_ab12cd34 Telephoto Camera") is None
+    assert suggested("Seestar S30 Plus_ab12cd34 Telephoto Camera") is None
+
+
+def test_the_wide_angle_camera_matches_no_telescope():
+    name = "Seestar S30 Pro_ab12cd34 Wide Angle Camera"
+    assert detect.suggest(camera_name=name, width=2160, height=3840) is None
+    assert detect.mismatches(catalog.S30_PRO, camera_name=name, width=2160, height=3840)
