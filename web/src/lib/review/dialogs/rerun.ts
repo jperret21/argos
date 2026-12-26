@@ -104,6 +104,7 @@ export function rerunResultText(r: RerunResult): string {
   if (r.stars_off_centre) bits.push(`${int(r.stars_off_centre)} off-centre (suspect)`);
   if (r.frames_rotation_unsolved) bits.push(`${int(r.frames_rotation_unsolved)} not re-solved for rotation`);
   if (r.frames_no_target_point) bits.push(`${int(r.frames_no_target_point)} without a target point`);
+  if (r.stars_no_proper_motion) bits.push(`${n(r.stars_no_proper_motion, 'star', 'stars')} without a proper motion (no answer from Gaia)`);
   if (r.frames_no_detection) bits.push(`${int(r.frames_no_detection)} no detection (suspect)`);
   if (r.frames_site_wrong) bits.push(`site in Settings wrong on ${int(r.frames_site_wrong)}`);
   return `${bits.join(' · ')} → ${r.folder}/`;

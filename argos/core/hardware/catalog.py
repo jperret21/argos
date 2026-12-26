@@ -64,20 +64,20 @@ S30_PRO = TelescopeProfile(
     adc_bits=12,
     full_well_adu=60000,
     linearity_max_adu=50000,
-    # Measured (S72): the photon-transfer line of the green-plane sky noise of 14
-    # sessions at gain 80, offset 0, over three nights, crosses zero signal at
-    # 982-1050 ADU (with 1.5-2.8 e- read noise); 1024 is the 12-bit code (x16)
-    # nearest their median, 1019.
-    black_level_adu=1024.0,
+    # Measured (S87): the median of 10 bias (0.01 s) and 10 darks (10 s) at gain 80,
+    # 24-25 degC. S72's 1024 came from the sky's photon-transfer line, which cannot
+    # separate the black level from the read noise.
+    black_level_adu=1072.0,
     # Measured (S73): photon transfer of the owner's frames at gain 80 (frame-pair
     # differences of raw G1 and G2 pixels, 14 sessions over three nights, one line
     # var = (level - black) / g + R^2): g = 0.228 +/- 0.005 e-/ADU, the three nights
-    # 0.232, 0.230 and 0.231 (+/- 0.005 each); read noise 2.6 e- at the 1024 black
-    # level, the 16-ADU quantisation of the 12-bit data included. The driver's 0.8
+    # 0.232, 0.230 and 0.231 (+/- 0.005 each); read noise 4.2 e-
+    # from pairs of bias frames (S87; 4.3 e- with the 16-ADU rounding of the 12-bit
+    # data), measured with the black level above: change both or neither. The driver's 0.8
     # and the IMX585 reference's 1.723 are 3.5x and 7.6x too high.
     gain_measurements=(
         GainMeasurement(
-            gain=80, e_per_adu=0.228, e_per_adu_err=0.005, read_noise_e=2.6, method="S30 Pro PTC"
+            gain=80, e_per_adu=0.228, e_per_adu_err=0.005, read_noise_e=4.2, method="S30 Pro PTC"
         ),
     ),
     # 0.1 dB per gain step: gain 100 measures 0.183 e-/ADU where 0.228 x 10^(-20/200)
@@ -88,8 +88,8 @@ S30_PRO = TelescopeProfile(
     gain_scaling_range=(0, 251),
     # Gain 100's photon transfer confirms the scaling there (0.183 measured, 0.181
     # scaled); every other scaled gain is logged "scaled, not measured". The one gain-65
-    # light fits its scaled 0.271 e-/ADU (model / measured sky sigma 0.89 with the
-    # measured 2.6 e- read noise; notes S73).
+    # light fits its scaled 0.271 e-/ADU less well (model / measured sky sigma
+    # 0.82; notes S87).
     gain_scaling_checked=(100,),
     filter_names=("Dark", "IR", "LP"),
     ap_host="10.0.0.1",

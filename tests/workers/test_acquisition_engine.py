@@ -2043,7 +2043,7 @@ def test_the_s30_pros_measured_egain_comes_before_the_driver_s73(
         PhotometryParams.from_config(engine._cfg, egain=engine._egain())
     )
     assert (params.exposure_s, params.airmass) == (20.0, 1.09)  # S74: the frame's own
-    assert params.read_noise_e == pytest.approx(2.6)
+    assert params.read_noise_e == pytest.approx(4.2)
 
 
 def test_a_sequence_sub_is_measured_at_its_own_gains_egain_s83(

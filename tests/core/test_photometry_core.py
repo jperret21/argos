@@ -735,10 +735,10 @@ def test_black_level_comes_from_the_profile_s72() -> None:
     from argos.core.hardware import catalog
     from argos.core.photometry.params import PhotometryParams
 
-    assert catalog.get("s30pro").black_level_adu == 1024.0
+    assert catalog.get("s30pro").black_level_adu == 1072.0
     assert _DEFAULTS["photometry"]["noise_model"] == "green_plane"
     defaults = PhotometryParams.from_config(lambda key, default=None: default, egain=0.8)
-    assert (defaults.black_adu, defaults.plane_pixels) == (1024.0, 2)
+    assert (defaults.black_adu, defaults.plane_pixels) == (1072.0, 2)
 
     def model(name, profile=None):
         def cfg(key, default=None):
@@ -755,7 +755,7 @@ def test_black_level_comes_from_the_profile_s72() -> None:
         0.0,
         0.0,
     )
-    assert (model("green_plane").black_adu, model("green_plane").plane_pixels) == (1024.0, 2)
+    assert (model("green_plane").black_adu, model("green_plane").plane_pixels) == (1072.0, 2)
     assert (model("green_plane", "s50").black_adu, model("green_plane", "s50").plane_pixels) == (
         0.0,
         2,
@@ -797,7 +797,7 @@ def test_an_s30_pro_frame_at_gain_80_uses_the_measured_egain_s73() -> None:
         value = frame_egain(_s30pro_header(80, written, comment))
         assert value == pytest.approx(0.228)
         assert value.source == "S30 Pro PTC"  # the chain records where it came from
-        assert value.read_noise_e == pytest.approx(2.6)
+        assert value.read_noise_e == pytest.approx(4.2)
     # the observer's own table still comes first; an EGAIN that table wrote is kept
     assert frame_egain(_s30pro_header(80, 0.8), {"80": 0.25}) == 0.25
     kept = frame_egain(_s30pro_header(80, 0.31, "egain_table"))
@@ -826,7 +826,7 @@ def test_other_gains_scale_by_the_sensors_0p1_db_steps_s73() -> None:
     assert at_100 == pytest.approx(0.181, abs=0.001)
     # the read noise measured at gain 80 (the owner's decision, S73 amended: the
     # 1.5 e- Settings default gave the gain-65 light 0.79 of its measured sky sigma)
-    assert at_100.source == "S30 Pro PTC scaled" and at_100.read_noise_e == pytest.approx(2.6)
+    assert at_100.source == "S30 Pro PTC scaled" and at_100.read_noise_e == pytest.approx(4.2)
     assert frame_egain(_s30pro_header(300, 0.4, "IMX585 ref")) == 0.4
     live = camera_egain.live(300, driver=0.42, profile=s30pro)
     assert live == 0.42 and live.source == "driver"
@@ -858,7 +858,7 @@ def test_a_scaled_gain_is_logged_scaled_not_measured_except_where_checked_s73(ca
 
 def test_the_read_noise_follows_the_frames_egain_whatever_the_path_s73() -> None:
     """S73 amended (technical review): ``with_frame`` kept the base params' read noise
-    when the frame's e-/ADU carried none, so one frame at a gain above 251 had 2.6 e- in
+    when the frame's e-/ADU carried none, so one frame at a gain above 251 had 4.2 e- in
     a re-run with the Camera form at 80 and the Settings 1.5 e- with the form at 300.
     The frame's e-/ADU now brings its measured read noise, else the Settings one."""
     from argos.core.hardware import catalog
@@ -874,9 +874,9 @@ def test_the_read_noise_follows_the_frames_egain_whatever_the_path_s73() -> None
     for base in (at_80, at_100, at_300):
         params = PhotometryParams.from_config(cfg, egain=base)
         assert params.with_frame(egain=at_300).read_noise_e == 1.5
-        assert params.with_frame(egain=at_100).read_noise_e == pytest.approx(2.6)
+        assert params.with_frame(egain=at_100).read_noise_e == pytest.approx(4.2)
     assert PhotometryParams.from_config(cfg, egain=at_300).read_noise_e == 1.5
-    assert PhotometryParams.from_config(cfg, egain=at_100).read_noise_e == pytest.approx(2.6)
+    assert PhotometryParams.from_config(cfg, egain=at_100).read_noise_e == pytest.approx(4.2)
 
 
 def test_the_observers_photon_transfer_file_comes_before_the_profile_s73(
@@ -958,7 +958,7 @@ def test_the_model_sky_sigma_is_the_measured_one_s72_s73() -> None:
     ):
         egain = frame_egain(_s30pro_header(80, written))
         params = PhotometryParams.from_config(lambda key, default=None: default, egain=egain)
-        assert params.read_noise_e == pytest.approx(2.6)  # measured with the e-/ADU
+        assert params.read_noise_e == pytest.approx(4.2)  # measured with the e-/ADU
         model = sky_sigma_adu(
             level,
             egain=params.egain,

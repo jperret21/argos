@@ -4468,6 +4468,7 @@ RerunResult = {"out_dir": path, "folder": string, "source": Source,   // open it
                "stars_off_centre": int,         // S69 (b): comparison/check rows > 1 px off
                "frames_rotation_unsolved": int, // S69 (a): such a re-solve failed (tracker kept)
                "frames_no_target_point": int,   // S69 (b): every comparison off-centre
+               "stars_no_proper_motion": int,   // S89: Gaia did not answer, measured at the catalogue position
                "frames_no_detection": int,      // S67: points flagged no_detection (suspect)
                "frames_header_airmass": int,    // S66: airmass = the frame's header AIRMASS
                "frames_site_wrong": int,        // S66: header says the Settings site > 5° off
@@ -4509,7 +4510,8 @@ RerunResult = {"out_dir": path, "folder": string, "source": Source,   // open it
   `409 no_comparisons` (Qt's texts). S77 (GUARD): the set's VSX/VSP stars
   without a proper motion take their Gaia DR3 one at the start
   (`gaia_sources_for_set`, cached, online when Settings' field-star catalogue
-  is; a failure is a WARN and the catalogue positions; each cone gives up after
+  is; a failure is a WARN, counted in `stars_no_proper_motion` (S89), and the
+  catalogue positions; an HTTP refusal is asked again after 1 and 2 s; each cone gives up after
   5 s, the stars after a failure are read from the cache only, and the job's
   cancel stops the lookup between stars; the job's message reads "proper
   motions (Gaia DR3)" meanwhile), every frame measures the set at its date, and

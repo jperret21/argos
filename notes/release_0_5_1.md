@@ -12,7 +12,10 @@ Fixes found on the first live day with an S30 Pro (2026-12-26) and by a first-ti
 
 - **Repaired pixels (S86).** Points of a star centred on a pixel the S30 Pro repaired are
   about 0.1 mag too faint and were not flagged. A re-run flags them. On RR Lyr 2026-09-25,
-  8 of 1365 recorded measurements are concerned, one of them of RR Lyr itself.
+  8 of 1365 recorded measurements are concerned, one of them of RR Lyr itself. A re-run
+  also leaves such a comparison out of the zero point (S88).
+- **Proper motions (S89).** A re-run made while Gaia was down measured fast stars at their
+  old position. `pm_source` is absent from the star in the re-run's `targets.json`.
 
 ## S86: a star centred on a repaired pixel is flagged
 
@@ -26,9 +29,41 @@ scatter of 40 mmag against 17; two shifted lists give -1 and +1 mmag. The detect
 **What changed.** The star's own point is flagged `suspect` (live, sequence, re-run), and the
 flight recorder gets a `repaired_pixel` event. No magnitude changes, but `sigma_syst` is
 estimated without the flagged points, so a curve's `mag_err` can change slightly.
-**Not changed.** A comparison on a repaired pixel stays in the ensemble and can shift that
-frame's zero point: taking it out changes magnitudes, which is the owner's decision. Other
-cameras: only data in multiples of 16 are read.
+**Not changed.** Other cameras: only data in multiples of 16 are read. Comparisons: S88.
+
+## S87: the S30 Pro's black level and read noise are measured on dark frames
+
+**What was wrong.** The profile had 1024 ADU and 2.6 e-, both from the sky's photon-transfer
+line, which cannot separate them (S73).
+**Evidence.** 10 bias (0.01 s) and 10 darks (10 s) at gain 80, 24-25 °C, wheel on Dark:
+median 1072 ADU in every pair; read noise 4.21-4.26 e- on the bias pairs (4.34-4.39 with
+the 16 ADU rounding), 4.43-4.48 e- at 10 s.
+**What changed.** 1072 ADU and 4.2 e-, together (owner's decision, 2026-12-26). `RDNOISE` in
+new files says 4.2.
+**Effect.** None on results at gain 80: the two old errors compensated. RR Lyr 2026-09-25,
+195 frames: magnitudes and errors within 0.1 mmag, no flag changed. Model / measured sky
+noise: gain 80, 27 lights, median 0.988 before, 0.987 after; gain 100, 6 lights, 0.965 and
+0.970; the one gain-65 light 0.863 and 0.819. **Only gain 80 is measured.**
+
+## S88: a comparison on a repaired pixel leaves that frame's zero point
+
+**What was wrong.** After S86 such a comparison was flagged but still used, about 0.1 mag
+too faint, for the frame's zero point.
+**What changed.** It is left out of that frame, live and in a re-run (owner's decision,
+2026-12-26). If fewer than the minimum number of comparisons would remain, it stays in and
+every point of the frame is flagged `suspect`.
+**Effect.** RR Lyr 2026-09-25: 4 of 195 points of RR Lyr move, by 3 to 11 mmag. Over the 27
+unflagged points that move (all stars), the rms distance to the neighbouring points goes
+from 21.5 to 18.8 mmag: better, on few points. XX Cyg 2026-09-07 (24 frames): none moves.
+
+## S89: a re-run says when Gaia did not give the proper motions
+
+**What was wrong.** RR Lyr has moved about 6" since 2000; a re-run asks Gaia for its proper
+motion. On 2026-12-26 Gaia answered 503 now and then: two re-runs of the same night, one
+with an answer and one without, differed by 1 to 5 mmag on most points. The one without
+said nothing the observer would see.
+**What changed.** A refusal is asked again twice, and a re-run left without an answer says
+so in its result (`stars_no_proper_motion`).
 
 ## Fixed
 

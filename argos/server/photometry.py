@@ -73,7 +73,7 @@ from argos.core.catalog.targets import (
 from argos.core.config import observing_site
 from argos.core.imaging.fits_writer import FILTER_ABBREV
 from argos.core.imaging.green import green_plane
-from argos.core.imaging.repaired import RepairedPixels
+from argos.core.imaging.repaired import RepairedPixels, ensemble_exclusion
 from argos.core.imaging.metrics import detect_stars
 from argos.core.photometry.airmass import (
     airmass_at,
@@ -246,7 +246,8 @@ STATUS_TEXT = {
 #: S86, once per object.
 REPAIRED_TEXT = (
     "A star is centred on a pixel the telescope repaired, which hides part of its light:"
-    " its points are flagged suspect while it stays there."
+    " its points are flagged suspect while it stays there, and a comparison is left out"
+    " of the frame's zero point."
 )
 
 
@@ -1449,7 +1450,13 @@ class PhotometryService:
                     off_centre=True if s.key() in excluded else None,
                 )
 
-            exclude = {"exclude": excluded} if core is not None else {}
+            left_out, doubtful = ensemble_exclusion(  # S88
+                repaired,
+                frozenset(s.key() for s in tset.by_role(ROLE_COMPARISON)),
+                excluded,
+                params.min_comps,
+            )
+            exclude = {"exclude": left_out}
             results = measure_frame(
                 green, tracked, tset, params, fwhm=fwhm, on_star=on_star, **exclude
             )
@@ -1487,7 +1494,8 @@ class PhotometryService:
                     continue
                 # S69 (b): an off-centre comparison or check star's own point is suspect.
                 # S86: so is that of any star centred on a pixel the telescope repaired.
-                flagged = unverified or res.star.key() in excluded or res.star.key() in repaired
+                own = res.star.key() in excluded or res.star.key() in repaired
+                flagged = unverified or doubtful or own
                 point = self._emit_live_point(
                     tset,
                     res,

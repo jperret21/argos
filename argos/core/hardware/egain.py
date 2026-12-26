@@ -152,7 +152,7 @@ def from_profile(profile: TelescopeProfile | None, gain_setting) -> Egain | None
     """The profile's photon-transfer e-/ADU at ``gain_setting`` (S73), or None.
 
     A value scaled from another gain carries the measured read noise too (the owner's
-    decision: 2.6 e- rather than the 1.5 e- Settings default) and is logged once as
+    decision: the profile's (4.2 e-, S87) rather than the 1.5 e- Settings default) and is logged once as
     "scaled, not measured" unless a measurement confirmed it (gain 100)."""
     if profile is None:
         return None

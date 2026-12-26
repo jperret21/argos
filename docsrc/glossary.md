@@ -39,7 +39,7 @@ ADU
 
 Black level
   The constant offset the camera adds to every pixel so that noise never goes
-  below zero: 1024 ADU on the S30 Pro at gain 80. It is not light. ARGOS
+  below zero: 1072 ADU on the S30 Pro at gain 80. It is not light. ARGOS
   subtracts it before counting the sky's photons.
 
 Electron gain · e⁻/ADU

@@ -77,3 +77,21 @@ class RepairedPixels:
             for s in stars
             if self.near(*map(float, wcs.world_to_pixel_deg(s.ra_deg, s.dec_deg)))
         )
+
+
+def ensemble_exclusion(
+    repaired: frozenset[str],
+    comparisons: frozenset[str],
+    excluded: frozenset[str],
+    min_comps: int,
+) -> tuple[frozenset[str], bool]:
+    """``(stars to leave out of the frame's ensemble, is the zero point doubtful)`` (S88).
+
+    A comparison on a repaired pixel is left out, unless fewer than *min_comps* would
+    remain: it then stays in, and the frame's points are to be flagged suspect.
+    *excluded* (S69) is left out in any case.
+    """
+    usable = comparisons - excluded
+    if len(usable - repaired) >= min_comps:
+        return excluded | repaired, False
+    return excluded, bool(usable & repaired)
