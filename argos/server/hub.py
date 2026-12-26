@@ -92,7 +92,7 @@ from argos.core.photometry.params import frame_egain
 from argos.server import API_VERSION
 from argos.server import profiles as profile_records
 from argos.server import runtime
-from argos.server import settings_helpers, star_database, support
+from argos.server import astap_program, settings_helpers, star_database, support
 from argos.server.autofocus import (
     MAX_DEFAULT_EXPOSURE_S,
     AutofocusParams,
@@ -1610,6 +1610,28 @@ class Hub:
         return self.jobs.start(
             "star_database", body, total=star_database.TOTAL_MB, stage="download"
         )
+
+    def start_astap_install(self) -> dict[str, Any]:
+        """``POST /api/astrometry/astap/install``: a cancellable ``astap_install`` job."""
+        fetch, destination = self.star_database_fetch, self.star_database_dir
+        with_database = not self.astap_state()["database_found"]
+
+        def body(ctx: JobContext) -> dict[str, Any]:
+            try:
+                result = astap_program.install(ctx, fetch, destination, with_database=with_database)
+            except ApiError as exc:
+                self.log("error", f"ASTAP install: {exc.message}", source="server", topic="config")
+                raise
+            self.log(
+                "info",
+                f"ASTAP {result['version']} installed: {result['astap']}.",
+                source="server",
+                topic="config",
+            )
+            return result
+
+        total = star_database.TOTAL_MB if with_database else 1
+        return self.jobs.start("astap_install", body, total=total, stage="download")
 
     def _bundle_target(self, destination: str, overwrite: bool) -> Path:
         real, _root = self.fs_roots.resolve(destination, what="destination")

@@ -44,6 +44,7 @@ cameras: only data in multiples of 16 are read.
 | Jog | a second jog refused as a GoTo (live) | accepted (live) |
 | Profile check | false mismatch on a portrait S30 Pro (live) | none (live) |
 | First run | no word when Alpaca is off or ASTAP has no star database | both said, and the database downloads from Settings |
+| ASTAP | to find and install by hand, with its star database | **Install ASTAP** in Settings downloads both from the ASTAP project (macOS arm64, Linux x86-64; the Linux program has not been run here) |
 | Offline catalogue | a field saved at home was found again only within 0.05° of the same centre | found up to half a field radius away |
 | AAVSO outage | VSX down (504 on 2026-12-26) also lost the comparison stars, a separate service | comparison stars kept, the missing part named (seen with VSX really down: 71 kept) |
 | Catalogue and ASTAP messages | raw Python errors; no word on where to get ASTAP | plain sentences |

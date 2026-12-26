@@ -916,6 +916,11 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         return hub.astap_state(path, database_path, database)
 
+    @api.post("/astrometry/astap/install", status_code=202)
+    def astap_install() -> dict[str, Any]:
+        job = hub.start_astap_install()
+        return {"job_id": job["id"], "job": job}
+
     @api.post("/astrometry/star-database", status_code=202)
     def star_database() -> dict[str, Any]:
         job = hub.start_star_database()

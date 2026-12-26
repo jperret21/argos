@@ -65,6 +65,7 @@ const SENTENCES: Record<string, string> = {
   write: 'A FITS file is being written.',
   discovery: 'Searching the network for devices.',
   site_search: 'Searching for a place.',
+  astap_install: 'ASTAP is being installed.',
   star_database: 'The star database is downloading.',
   sessions_scan: 'Scanning the sessions folder.',
   file_catalogue: 'Querying the catalogue for a file.',
@@ -89,6 +90,7 @@ export const BUSY_ICONS: Record<string, string> = {
   write: 'save',
   discovery: 'discover',
   site_search: 'site',
+  astap_install: 'plate-solve',
   star_database: 'catalogue',
   file_catalogue: 'catalogue',
 };

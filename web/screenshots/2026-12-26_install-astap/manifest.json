@@ -1,0 +1,58 @@
+{
+  "title": "Install ASTAP from Settings",
+  "date": "2026-12-26",
+  "summary": "The ASTAP block of Settings › Plate solving, first use: ASTAP missing, then a real download into an empty temporary HOME (simulator server with detection limited to that folder). Headless Chrome 1440x900, scale 1. Night Red: 2 of 2 pass (rule A 0 px, rule B 0 px).",
+  "scale": 1,
+  "shots": [
+    {
+      "file": "astap-installing-night-red.png",
+      "caption": "The install under way: the program is placed first, then D05 is downloaded, with its progress and Cancel.",
+      "tags": [
+        "settings",
+        "plate-solving",
+        "astap",
+        "night-red"
+      ]
+    },
+    {
+      "file": "astap-installing-observatory.png",
+      "caption": "The install under way: the program is placed first, then D05 is downloaded, with its progress and Cancel.",
+      "tags": [
+        "settings",
+        "plate-solving",
+        "astap",
+        "observatory"
+      ]
+    },
+    {
+      "file": "astap-missing-charcoal.png",
+      "caption": "Settings › Plate solving on a computer with neither ASTAP nor a star database: one button installs both.",
+      "tags": [
+        "settings",
+        "plate-solving",
+        "astap",
+        "charcoal"
+      ]
+    },
+    {
+      "file": "astap-missing-night-red.png",
+      "caption": "Settings › Plate solving on a computer with neither ASTAP nor a star database: one button installs both.",
+      "tags": [
+        "settings",
+        "plate-solving",
+        "astap",
+        "night-red"
+      ]
+    },
+    {
+      "file": "astap-missing-observatory.png",
+      "caption": "Settings › Plate solving on a computer with neither ASTAP nor a star database: one button installs both.",
+      "tags": [
+        "settings",
+        "plate-solving",
+        "astap",
+        "observatory"
+      ]
+    }
+  ]
+}

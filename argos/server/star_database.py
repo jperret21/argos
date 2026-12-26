@@ -54,8 +54,18 @@ Fetch = Callable[[str], Iterator[bytes]]
 
 def requests_fetch(url: str) -> Iterator[bytes]:
     import requests
+    from requests.adapters import HTTPAdapter
+    from urllib3.util.retry import Retry
 
-    with requests.get(
+    # SourceForge's mirrors answer 503 now and then, and 200 a few seconds later.
+    retry = Retry(total=4, backoff_factor=1, status_forcelist=(502, 503, 504))
+    with requests.Session() as http:
+        http.mount("https://", HTTPAdapter(max_retries=retry))
+        yield from _stream(http, url)
+
+
+def _stream(http: Any, url: str) -> Iterator[bytes]:
+    with http.get(
         url, headers={"User-Agent": USER_AGENT}, stream=True, timeout=(10, 15)
     ) as response:
         response.raise_for_status()
@@ -79,7 +89,7 @@ def install(ctx: JobContext, fetch: Fetch, destination: Path) -> dict[str, Any]:
         raise ApiError(409, "write_failed", f"Cannot write in {destination}: {exc}") from exc
     try:
         archive = staging / "d05.zip"
-        _download(ctx, fetch, archive)
+        download(ctx, fetch, archive, URL, SIZE, SHA256, what=DATABASE)
         ctx.progress(TOTAL_MB, stage="install", message="Installing")
         _extract(ctx, archive, staging / "files", destination)
     except OSError as exc:
@@ -89,28 +99,31 @@ def install(ctx: JobContext, fetch: Fetch, destination: Path) -> dict[str, Any]:
     return {"database": DATABASE, "directory": str(destination), "files": FILES}
 
 
-def _download(ctx: JobContext, fetch: Fetch, archive: Path) -> None:
+def download(
+    ctx: JobContext, fetch: Fetch, archive: Path, url: str, size: int, sha256: str, *, what: str
+) -> None:
+    """Fetch *url* into *archive*; a file of another size or SHA-256 is refused."""
     digest, done = hashlib.sha256(), 0
-    with open(archive, "wb") as out, closing(_guarded(fetch(URL))) as chunks:
+    with open(archive, "wb") as out, closing(_guarded(fetch(url), what)) as chunks:
         for chunk in chunks:
             ctx.check()
             done += len(chunk)
-            if done > SIZE:
+            if done > size:
                 break
             digest.update(chunk)
             out.write(chunk)
-            ctx.progress(round(done / 1e6), message="Downloading D05 (MB)", stage="download")
+            ctx.progress(round(done / 1e6), message=f"Downloading {what} (MB)", stage="download")
     ctx.check()
-    if done != SIZE or digest.hexdigest() != SHA256:
+    if done != size or digest.hexdigest() != sha256:
         raise ApiError(
             502,
             "bad_download",
-            "The file received is not the expected star database: nothing was installed. "
-            "Try again, or download D05 from the ASTAP site.",
+            f"The file received is not the expected {what}: nothing was installed from it. "
+            f"Try again, or download {what} from the ASTAP site.",
         )
 
 
-def _guarded(chunks: Iterator[bytes]) -> Iterator[bytes]:
+def _guarded(chunks: Iterator[bytes], what: str) -> Iterator[bytes]:
     """Network failures as one message; write errors (OSError too) are not caught here."""
     try:
         yield from chunks
@@ -118,7 +131,7 @@ def _guarded(chunks: Iterator[bytes]) -> Iterator[bytes]:
         raise ApiError(
             502,
             "download_failed",
-            "The star database could not be downloaded. Check the internet connection "
+            f"{what} could not be downloaded. Check the internet connection "
             "(the Seestar's own Wi-Fi has none), then try again.",
         ) from exc
 
