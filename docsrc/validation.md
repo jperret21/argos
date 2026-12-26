@@ -154,7 +154,7 @@ their shared noise (photon noise, scintillation) cancels in the difference: its
 χ² is not a test of the error bars (S73-S80 B.3.5). Neither reduction is
 calibrated: both read the raw frames without dark, flat or bias, so the
 comparison says nothing about flat-field errors. The apertures differ (ARGOS
-2.5 × FWHM, Siril's dynamic, about 2 × FWHM). The RR Lyr template fits stored with
+2.5 × FWHM, its default then, Siril's dynamic, about 2 × FWHM). The RR Lyr template fits stored with
 that session are not a reference: their three fits disagree by 1.2 mag in the
 magnitude at maximum light (W7 §3).
 

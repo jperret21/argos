@@ -420,10 +420,10 @@ def _turned_wcs(deg: float) -> FrameWCS:
 
 
 #: S69: the turning session's rotation per frame; comparison 105's star 2.5 green px
-#: from where its catalogue puts it, too faint to steer the tracker (SNR about 7: not
+#: from where its catalogue puts it, too faint to steer the tracker (SNR below 10: not
 #: an anchor, but seen), so its aperture is off-centre on every frame.
 TURN_DEG = 0.9
-OFF_AUID, OFF_PX, OFF_PEAK = "000-AAA-004", 2.5, 170.0
+OFF_AUID, OFF_PX, OFF_PEAK = "000-AAA-004", 2.5, 125.0
 
 
 def make_turning_session(root: Path, n: int = 8) -> tuple[Path, dict[bytes, FrameWCS]]:

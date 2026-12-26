@@ -108,6 +108,7 @@ def test_dead_and_internal_keys_are_not_exposed():
         "catalog.field_stars_max_results",
         "catalog.named_objects_max_results",
         "catalog.display_limit_version",
+        "photometry.aperture_default_version",
         "camera.adc_bits",
         "diagnostics.local_opt_in_v1",
         "observer.latitude",

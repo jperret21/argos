@@ -394,9 +394,9 @@ KEYS: tuple[KeyMeta, ...] = (
        options=(("auto", "Auto"), ("0", "0°"), ("90", "90°"), ("180", "180°"),
                 ("270", "270°"))),
     # -- Photometry ----------------------------------------------------------------------
-    _k("photometry.aperture_fwhm_mult", "float", 2.5, "Aperture radius",
+    _k("photometry.aperture_fwhm_mult", "float", 1.8, "Aperture radius",
        "Aperture radius as a multiple of the measured FWHM.",
-       "photometry", used_by=("aperture photometry",), min=1.0, max=6.0, step=0.25,
+       "photometry", used_by=("aperture photometry",), min=1.0, max=6.0, step=0.1,
        unit="× FWHM"),  # photometry_window.py:65-66
     _k("photometry.aperture_min_px", "float", 4, "Aperture radius floor",
        "Lower limit of the aperture radius, in green-plane pixels.",
@@ -598,6 +598,7 @@ OMITTED: tuple[tuple[str, str], ...] = (
     ("catalog.field_stars_max_results", "Dead: no reader (decision Q-C7)."),
     ("catalog.named_objects_max_results", "Dead: no reader (decision Q-C7)."),
     ("catalog.display_limit_version", "Internal migration marker (config.py:354)."),
+    ("photometry.aperture_default_version", "Internal migration marker (S97)."),
     ("diagnostics.local_opt_in_v1", "Internal marker, written with diagnostics.enabled "
                                     "(configuration_page.py:1200-1206)."),
 )  # fmt: skip

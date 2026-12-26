@@ -19,6 +19,8 @@ Fixes found on the first live day with an S30 Pro (2026-12-26) and by a first-ti
 
 - **Live curves guided by 1 or 2 stars (S95).** Their apertures could be several pixels off
   the stars, unflagged. Re-run those sessions.
+- **Aperture (S97).** Curves made before 0.5.1 used a wider aperture. Re-run a session before
+  you join it to a new one.
 - **Several telescopes (S90).** A re-run made with another telescope selected than the one
   that took the frames has wrong errors and slightly wrong magnitudes. Run it again.
 
@@ -201,3 +203,24 @@ figure is used. `session.json` names the telescope; simulated runs are left out.
 **Limits.** The 11 s come from one telescope on one Wi-Fi network. Runs recorded before this
 version are not used: they do not name the telescope. Autofocus and filter moves are still not
 counted.
+
+## S97: the default aperture is smaller, 1.8 × FWHM
+
+**What was wrong.** The default radius, 2.5 × FWHM, took in more sky than needed, so faint stars
+were noisier, and more of a close neighbour's light.
+**What changed.** The default is 1.8 × FWHM, 4 green px at least: 4.0 px on the three nights
+below, 5.3 to 5.6 before. A saved setting of 2.5 moves to 1.8 once, since every saved file holds
+the old default. Any other value is kept, and 2.5 can be set again in Settings › Photometry.
+**Effect.** Re-runs of three S30 Pro nights, before and after:
+
+| Stars | Scatter |
+|---|---|
+| Constant stars fainter than magnitude 10 | 21 to 37 % less |
+| RR Lyr 2026-09-25, 195 frames | 16.8 ± 1.1 and 16.1 ± 1.1 mmag: no proven change |
+| XX Cyg 2026-08-29, 22 frames | 151 ± 16 and 127 ± 19 mmag |
+| XX Cyg 2026-09-07, 24 frames | 210 ± 53 and 150 ± 20 mmag |
+
+XX Cyg has a neighbour 6 px away that the wider aperture partly took in: on 2026-09-07 it is
+63 ± 25 mmag fainter now. A few faint stars more can guide the apertures.
+**Limits.** One telescope, one filter. Not tried live, nor on defocused frames; slow errors were
+checked on one long night only. Do not join curves made with the two apertures.

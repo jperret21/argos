@@ -118,7 +118,7 @@ class PhotometryParams:
             read_noise = float(measured_rn)
         return cls(
             aperture_min_px=float(cfg("photometry.aperture_min_px", 4)),
-            aperture_fwhm_mult=float(cfg("photometry.aperture_fwhm_mult", 2.5)),
+            aperture_fwhm_mult=float(cfg("photometry.aperture_fwhm_mult", 1.8)),
             annulus_in_px=float(cfg("photometry.annulus_in_px", 8)),
             annulus_out_px=float(cfg("photometry.annulus_out_px", 12)),
             egain=(

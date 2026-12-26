@@ -573,7 +573,8 @@ Category = "connection"|"observer_site"|"instrument"|"plate_solving"|"catalogues
   (`ui.window_*`, `ui.shell.*`, `ui.*.layout`), the dead keys of Q-C7
   (`ui.language`, `catalog.field_stars_max_results`,
   `catalog.named_objects_max_results`, `camera.adc_bits`), internal markers
-  (`catalog.display_limit_version`, `diagnostics.local_opt_in_v1`) and the
+  (`catalog.display_limit_version`,
+  `photometry.aperture_default_version`, `diagnostics.local_opt_in_v1`) and the
   legacy `observer.latitude/longitude/elevation`. They are kept untouched
   in the file.
 - `hardware.overrides.full_well_adu`, `….linearity_max_adu` and
