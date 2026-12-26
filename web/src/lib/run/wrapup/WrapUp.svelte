@@ -35,6 +35,8 @@
     mount?: { state: MountPhase; tracking: boolean } | null;
     /** POST /api/sequence/calibration-plan, then show Plan (the host offers Undo). */
     onprepare?: () => Promise<unknown> | void;
+    /** Show the Calibrate mode: darks and flats, step by step. */
+    oncalibrate?: () => void;
     /** Park the mount (hold-to-confirm). */
     onpark?: () => Promise<unknown> | unknown;
     parkReason?: string | null;
@@ -47,7 +49,7 @@
     /** Gallery: freeze the Park hold. */
     pinPark?: { phase: HoldPhase; progress?: number } | null;
   }
-  let { result, wrap, objectName = null, mount, onprepare, onpark, parkReason = null, oncopy, onattention, onplan, ondismiss, pinPark = null }: Props = $props();
+  let { result, wrap, objectName = null, mount, onprepare, oncalibrate, onpark, parkReason = null, oncopy, onattention, onplan, ondismiss, pinPark = null }: Props = $props();
 
   const outcome = $derived(outcomeOf(result));
   const cal = $derived(wrap?.calibration ?? null);
@@ -115,6 +117,11 @@
         {#if cal && !cal.darkSlot && !cal.note}Put the lid on first: this wheel has no Dark slot.{/if}
         {#if cal?.note}{cal.note}{/if}
       </p>
+      {#if oncalibrate}
+        <div class="row">
+          <button type="button" class="link guided" onclick={oncalibrate}>Take darks and flats, step by step</button>
+        </div>
+      {/if}
       {#if onprepare}
         <div class="row">
           <Button label="Prepare in Plan" size="s" busy={preparing} onclick={prepare} />
@@ -180,6 +187,10 @@
     text-decoration: underline;
     text-underline-offset: 2px;
     cursor: pointer;
+  }
+  .link.guided {
+    min-height: 24px;
+    font-size: var(--text-s);
   }
   .link:focus-visible {
     outline: var(--focus-ring-w) solid var(--focus-ring);

@@ -67,7 +67,7 @@
   });
   const owner = $derived(app.cameraOwner);
   const ownerReason = $derived(
-    owner === 'autofocus' ? 'autofocus owns the camera until it ends' : owner === 'sequence' ? 'the sequence owns the camera' : null,
+    owner === 'autofocus' ? 'autofocus owns the camera until it ends' : owner === 'sequence' ? 'the sequence owns the camera' : owner === 'calibrate' ? 'darks or flats are being taken' : null,
   );
   const settings = $derived(app.settings);
   const frameType = $derived<FrameType>(settings?.frame_type ?? 'light');
@@ -93,6 +93,7 @@
     if (owner === 'autofocus' && !app.slewing) return 'autofocus owns the camera: Stop AF returns the focuser to its start, the focuser’s Halt stops it where it is';
     // W6a: the run owns the camera; Stop here never ends a sequence (spec 06 2.4: it asks first, on the Run card).
     if (owner === 'sequence' && !app.slewing) return 'the sequence owns the camera: Pause or Stop it on the Run card';
+    if (owner === 'calibrate' && !app.slewing) return 'darks or flats are being taken: press Stop in the Calibrate panel';
     return stopRunning ? null : 'nothing is running';
   });
   /** The widest face the Take shot split can show: reserved, so the toolbar never reflows. */

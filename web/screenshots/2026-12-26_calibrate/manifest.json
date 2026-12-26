@@ -1,0 +1,757 @@
+{
+  "title": "Calibrate mode: darks and flats, one instruction at a time",
+  "date": "2026-12-26",
+  "summary": "The Calibrate mode of Observe. Shots 01-10 show the real app with the panel record replaced by fixtures; 11-13 are one real flats pass on the simulator with an isolated HOME; 14-17 come from the dev gallery. Headless Chrome, device scale 1. No telescope was used.",
+  "shots": [
+    {
+      "file": "01-idle-charcoal-1280x800.png",
+      "caption": "The two tasks, one button each; no technical setting on screen. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "idle",
+        "charcoal",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "01-idle-charcoal-1440x900.png",
+      "caption": "The two tasks, one button each; no technical setting on screen. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "idle",
+        "charcoal",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "01-idle-night-red-1280x800.png",
+      "caption": "The two tasks, one button each; no technical setting on screen. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "idle",
+        "night-red",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "01-idle-night-red-1440x900.png",
+      "caption": "The two tasks, one button each; no technical setting on screen. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "idle",
+        "night-red",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "01-idle-observatory-1280x800.png",
+      "caption": "The two tasks, one button each; no technical setting on screen. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "idle",
+        "observatory",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "01-idle-observatory-1440x900.png",
+      "caption": "The two tasks, one button each; no technical setting on screen. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "idle",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "02-unavailable-charcoal-1280x800.png",
+      "caption": "During a run nothing can start, and the panel says when it can. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "unavailable",
+        "charcoal",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "02-unavailable-charcoal-1440x900.png",
+      "caption": "During a run nothing can start, and the panel says when it can. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "unavailable",
+        "charcoal",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "02-unavailable-night-red-1280x800.png",
+      "caption": "During a run nothing can start, and the panel says when it can. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "unavailable",
+        "night-red",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "02-unavailable-night-red-1440x900.png",
+      "caption": "During a run nothing can start, and the panel says when it can. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "unavailable",
+        "night-red",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "02-unavailable-observatory-1280x800.png",
+      "caption": "During a run nothing can start, and the panel says when it can. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "unavailable",
+        "observatory",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "02-unavailable-observatory-1440x900.png",
+      "caption": "During a run nothing can start, and the panel says when it can. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "unavailable",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "03-ready-charcoal-1280x800.png",
+      "caption": "Before the flats: the tablet made ready, in three lines. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "ready",
+        "charcoal",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "03-ready-charcoal-1440x900.png",
+      "caption": "Before the flats: the tablet made ready, in three lines. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "ready",
+        "charcoal",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "03-ready-night-red-1280x800.png",
+      "caption": "Before the flats: the tablet made ready, in three lines. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "ready",
+        "night-red",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "03-ready-night-red-1440x900.png",
+      "caption": "Before the flats: the tablet made ready, in three lines. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "ready",
+        "night-red",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "03-ready-observatory-1280x800.png",
+      "caption": "Before the flats: the tablet made ready, in three lines. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "ready",
+        "observatory",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "03-ready-observatory-1440x900.png",
+      "caption": "Before the flats: the tablet made ready, in three lines. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "ready",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "04-place-charcoal-1280x800.png",
+      "caption": "How to hold the tablet, without its weight on the telescope; then Take flats. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "place",
+        "charcoal",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "04-place-charcoal-1440x900.png",
+      "caption": "How to hold the tablet, without its weight on the telescope; then Take flats. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "place",
+        "charcoal",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "04-place-night-red-1280x800.png",
+      "caption": "How to hold the tablet, without its weight on the telescope; then Take flats. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "place",
+        "night-red",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "04-place-night-red-1440x900.png",
+      "caption": "How to hold the tablet, without its weight on the telescope; then Take flats. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "place",
+        "night-red",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "04-place-observatory-1280x800.png",
+      "caption": "How to hold the tablet, without its weight on the telescope; then Take flats. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "place",
+        "observatory",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "04-place-observatory-1440x900.png",
+      "caption": "How to hold the tablet, without its weight on the telescope; then Take flats. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "place",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "05-frames-charcoal-1280x800.png",
+      "caption": "Flats under way: one instruction, the count and Stop. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "frames",
+        "charcoal",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "05-frames-charcoal-1440x900.png",
+      "caption": "Flats under way: one instruction, the count and Stop. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "frames",
+        "charcoal",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "05-frames-night-red-1280x800.png",
+      "caption": "Flats under way: one instruction, the count and Stop. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "frames",
+        "night-red",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "05-frames-night-red-1440x900.png",
+      "caption": "Flats under way: one instruction, the count and Stop. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "frames",
+        "night-red",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "05-frames-observatory-1280x800.png",
+      "caption": "Flats under way: one instruction, the count and Stop. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "frames",
+        "observatory",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "05-frames-observatory-1440x900.png",
+      "caption": "Flats under way: one instruction, the count and Stop. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "frames",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "06-turn-charcoal-1280x800.png",
+      "caption": "The quarter turn: the drawing shows the tablet before (dashes) and after, with its top edge marked by a dot. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "turn",
+        "charcoal",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "06-turn-charcoal-1440x900.png",
+      "caption": "The quarter turn: the drawing shows the tablet before (dashes) and after, with its top edge marked by a dot. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "turn",
+        "charcoal",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "06-turn-night-red-1280x800.png",
+      "caption": "The quarter turn: the drawing shows the tablet before (dashes) and after, with its top edge marked by a dot. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "turn",
+        "night-red",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "06-turn-night-red-1440x900.png",
+      "caption": "The quarter turn: the drawing shows the tablet before (dashes) and after, with its top edge marked by a dot. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "turn",
+        "night-red",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "06-turn-observatory-1280x800.png",
+      "caption": "The quarter turn: the drawing shows the tablet before (dashes) and after, with its top edge marked by a dot. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "turn",
+        "observatory",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "06-turn-observatory-1440x900.png",
+      "caption": "The quarter turn: the drawing shows the tablet before (dashes) and after, with its top edge marked by a dot. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "turn",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "07-bright-charcoal-1280x800.png",
+      "caption": "Too bright: one thing to do, then Done. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "bright",
+        "charcoal",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "07-bright-charcoal-1440x900.png",
+      "caption": "Too bright: one thing to do, then Done. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "bright",
+        "charcoal",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "07-bright-night-red-1280x800.png",
+      "caption": "Too bright: one thing to do, then Done. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "bright",
+        "night-red",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "07-bright-night-red-1440x900.png",
+      "caption": "Too bright: one thing to do, then Done. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "bright",
+        "night-red",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "07-bright-observatory-1280x800.png",
+      "caption": "Too bright: one thing to do, then Done. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "bright",
+        "observatory",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "07-bright-observatory-1440x900.png",
+      "caption": "Too bright: one thing to do, then Done. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "bright",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "08-uneven-charcoal-1280x800.png",
+      "caption": "The two positions disagree: what to change before trying again. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "uneven",
+        "charcoal",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "08-uneven-charcoal-1440x900.png",
+      "caption": "The two positions disagree: what to change before trying again. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "uneven",
+        "charcoal",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "08-uneven-night-red-1280x800.png",
+      "caption": "The two positions disagree: what to change before trying again. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "uneven",
+        "night-red",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "08-uneven-night-red-1440x900.png",
+      "caption": "The two positions disagree: what to change before trying again. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "uneven",
+        "night-red",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "08-uneven-observatory-1280x800.png",
+      "caption": "The two positions disagree: what to change before trying again. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "uneven",
+        "observatory",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "08-uneven-observatory-1440x900.png",
+      "caption": "The two positions disagree: what to change before trying again. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "uneven",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "09-done-charcoal-1280x800.png",
+      "caption": "Flats done: the result, and the last thing to do. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "done",
+        "charcoal",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "09-done-charcoal-1440x900.png",
+      "caption": "Flats done: the result, and the last thing to do. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "done",
+        "charcoal",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "09-done-night-red-1280x800.png",
+      "caption": "Flats done: the result, and the last thing to do. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "done",
+        "night-red",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "09-done-night-red-1440x900.png",
+      "caption": "Flats done: the result, and the last thing to do. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "done",
+        "night-red",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "09-done-observatory-1280x800.png",
+      "caption": "Flats done: the result, and the last thing to do. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "done",
+        "observatory",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "09-done-observatory-1440x900.png",
+      "caption": "Flats done: the result, and the last thing to do. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "done",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "10-device-charcoal-1280x800.png",
+      "caption": "A device error, in the server's own words. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "device",
+        "charcoal",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "10-device-charcoal-1440x900.png",
+      "caption": "A device error, in the server's own words. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "device",
+        "charcoal",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "10-device-night-red-1280x800.png",
+      "caption": "A device error, in the server's own words. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "device",
+        "night-red",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "10-device-night-red-1440x900.png",
+      "caption": "A device error, in the server's own words. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "device",
+        "night-red",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "10-device-observatory-1280x800.png",
+      "caption": "A device error, in the server's own words. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "device",
+        "observatory",
+        "1280x800"
+      ]
+    },
+    {
+      "file": "10-device-observatory-1440x900.png",
+      "caption": "A device error, in the server's own words. Panel state from a fixture, over the simulator's last flat.",
+      "tags": [
+        "calibrate",
+        "device",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "11-real-frames-observatory-1440x900.png",
+      "caption": "A real pass on the simulator (light panel on the lens): the sixth flat.",
+      "tags": [
+        "calibrate",
+        "real-frames",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "12-real-turn-observatory-1440x900.png",
+      "caption": "The same pass waiting for the quarter turn.",
+      "tags": [
+        "calibrate",
+        "real-turn",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "13-real-done-observatory-1440x900.png",
+      "caption": "The same pass finished, Details open.",
+      "tags": [
+        "calibrate",
+        "real-done",
+        "observatory",
+        "1440x900"
+      ]
+    },
+    {
+      "file": "14-every-state-charcoal.png",
+      "caption": "Dev gallery: every state and every problem of the contract, at the band size of 1440 x 900.",
+      "tags": [
+        "calibrate",
+        "every-state",
+        "charcoal",
+        "gallery"
+      ]
+    },
+    {
+      "file": "14-every-state-night-red.png",
+      "caption": "Dev gallery: every state and every problem of the contract, at the band size of 1440 x 900.",
+      "tags": [
+        "calibrate",
+        "every-state",
+        "night-red",
+        "gallery"
+      ]
+    },
+    {
+      "file": "14-every-state-observatory.png",
+      "caption": "Dev gallery: every state and every problem of the contract, at the band size of 1440 x 900.",
+      "tags": [
+        "calibrate",
+        "every-state",
+        "observatory",
+        "gallery"
+      ]
+    },
+    {
+      "file": "15-panel-1280-charcoal.png",
+      "caption": "Dev gallery: the main states at the band size of 1280 x 800.",
+      "tags": [
+        "calibrate",
+        "panel-1280",
+        "charcoal",
+        "gallery"
+      ]
+    },
+    {
+      "file": "15-panel-1280-night-red.png",
+      "caption": "Dev gallery: the main states at the band size of 1280 x 800.",
+      "tags": [
+        "calibrate",
+        "panel-1280",
+        "night-red",
+        "gallery"
+      ]
+    },
+    {
+      "file": "15-panel-1280-observatory.png",
+      "caption": "Dev gallery: the main states at the band size of 1280 x 800.",
+      "tags": [
+        "calibrate",
+        "panel-1280",
+        "observatory",
+        "gallery"
+      ]
+    },
+    {
+      "file": "16-one-row-charcoal.png",
+      "caption": "Dev gallery: the one-row panel when the drawer is open.",
+      "tags": [
+        "calibrate",
+        "one-row",
+        "charcoal",
+        "gallery"
+      ]
+    },
+    {
+      "file": "16-one-row-night-red.png",
+      "caption": "Dev gallery: the one-row panel when the drawer is open.",
+      "tags": [
+        "calibrate",
+        "one-row",
+        "night-red",
+        "gallery"
+      ]
+    },
+    {
+      "file": "16-one-row-observatory.png",
+      "caption": "Dev gallery: the one-row panel when the drawer is open.",
+      "tags": [
+        "calibrate",
+        "one-row",
+        "observatory",
+        "gallery"
+      ]
+    },
+    {
+      "file": "17-end-of-run-link-charcoal.png",
+      "caption": "The end-of-run card with its link to the Calibrate mode (synthetic run).",
+      "tags": [
+        "calibrate",
+        "end-of-run-link",
+        "charcoal",
+        "gallery"
+      ]
+    },
+    {
+      "file": "17-end-of-run-link-night-red.png",
+      "caption": "The end-of-run card with its link to the Calibrate mode (synthetic run).",
+      "tags": [
+        "calibrate",
+        "end-of-run-link",
+        "night-red",
+        "gallery"
+      ]
+    },
+    {
+      "file": "17-end-of-run-link-observatory.png",
+      "caption": "The end-of-run card with its link to the Calibrate mode (synthetic run).",
+      "tags": [
+        "calibrate",
+        "end-of-run-link",
+        "observatory",
+        "gallery"
+      ]
+    }
+  ]
+}

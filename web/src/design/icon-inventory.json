@@ -1767,5 +1767,22 @@
     "metaphor": "The region as a rounded rectangle (2.25-21.75 x 3.75-20.25, radius 2.25) holding a small pane at its lower left (5.25-11.25 x 12.75-17.25, radius 0.75), and a 45-degree arrow from beside the pane to the region's upper right corner (open head, arms 3.75): this pane grows to the whole region. zoom-fill keeps fitting an image, panels the rail.",
     "display": "icon",
     "note": "Web UI only (wave 7); renamed from expand-plot (README §5) so the drawer can use it too."
+  },
+  {
+    "id": "calibrate",
+    "labels": [
+      "Calibrate"
+    ],
+    "sources": [
+      "notes/roadmap/design/09-calibration-panel.md",
+      "web/src/lib/imaging/modes/layout.ts"
+    ],
+    "group": "B",
+    "concept": "The Calibrate mode of Observe: darks and flats, step by step.",
+    "metaphor": "A light panel lying over the telescope, from the side: the tablet 2.25-21.75 x 3.75-8.25 (radius 1.5), three short rays from y=11.25 to 12.75 at x=8.25, 12 and 15.75, and the tube below them, open at the foot (5.25-18.75, top at y=15.75), all 1.5 clear.",
+    "display": "icon+label",
+    "shortcut": "Alt+5",
+    "shortcut_origin": "proposed",
+    "note": "Web UI only (Calibrate panel)."
   }
 ]

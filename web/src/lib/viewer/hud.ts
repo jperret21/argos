@@ -101,6 +101,8 @@ export function frameChips(c: HudContext, fmtSeconds: (s: number) => string): Hu
         ? { id: 'state', text: 'Run', kind: 'state', dot: 'busy', title: 'A sub of the sequence; the next one is being exposed' }
         : { id: 'state', text: 'Run', kind: 'state', title: 'A sub of the sequence' },
     );
+  } else if (origin === 'calibrate') {
+    out.push({ id: 'state', text: 'Calibration', kind: 'state', dot: c.exposing ? 'busy' : null, title: 'A dark, bias or flat of the Calibrate mode' });
   } else if (c.live) {
     out.push({ id: 'state', text: 'Live', kind: 'state', dot: 'live', title: 'Live view' });
   } else if (c.exposing) {

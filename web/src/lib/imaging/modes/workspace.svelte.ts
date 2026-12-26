@@ -157,7 +157,13 @@ export class ObserveWorkspace {
     this.edit((l) => (l.railW = w));
   }
 
+  /** The band is on screen: always in Calibrate, whose instructions it holds. */
+  get bandShown(): boolean {
+    return this.mode === 'calibrate' || this.layout.bandOpen;
+  }
+
   toggleBand(): void {
+    if (this.mode === 'calibrate') return;
     this.edit((l) => (l.bandOpen = !l.bandOpen));
   }
 

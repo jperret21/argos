@@ -103,6 +103,7 @@ import { isRunActive } from '../api/sequence';
 import { MountInterlock } from '../run/interlock.svelte';
 import { isActive, isEngaged, pauseRunTimeoutMs, startBlock, stopDialog } from '../run/run';
 import { SequenceStore } from '../run/sequence.svelte';
+import { CalibrateStore } from '../calibrate/store.svelte';
 import { WrapUpStore } from '../run/wrapup/store.svelte';
 import type { AttentionTarget } from '../api/attention';
 import { AttentionStore } from '../shell/attention/attention.svelte';
@@ -345,6 +346,8 @@ export class ArgosApp {
   readonly attention = new AttentionStore({ by: 'web' });
   /** Wave 6b (D2): the last run's end-of-night wrap-up (`sequence.wrapup`). */
   readonly wrapup = new WrapUpStore();
+  /** Darks and flats (Calibrate mode): the server's one record. */
+  readonly calibrate = new CalibrateStore();
   /** Wave 6b (D3): the Watch view is shown (W, the palette, an item's "Watch"). */
   watchOpen = $state(false);
   /** Wave 6b: the status bar's attention list is open (the chip, the Run card's "n more"). */
@@ -519,6 +522,7 @@ export class ArgosApp {
     this.photometry.attach(this.events, this.client);
     this.sequence.attach(this.events, this.client);
     this.wrapup.attach(this.events, this.client);
+    this.calibrate.attach(this.events, this.client);
     this.events.on('status', (m) => {
       if ('keep_awake' in m) this.keepAwake = checkKeepAwake(m.keep_awake);
     });
@@ -747,6 +751,8 @@ export class ArgosApp {
     if (isActive(this.sequence.state)) {
       return this.clock - t > 1000 * overdueAfter(this.sequence.cadence);
     }
+    // Darks and flats: a frame takes about 11 s to arrive on Wi-Fi, a retake twice that.
+    if (this.cameraOwner === 'calibrate') return this.clock - t > 60_000 + 2000 * (this.camera?.exposure_s ?? h.exposure_s);
     const exposure = Math.max(h.exposure_s, this.cameraBusy ? (this.camera?.exposure_s ?? 0) : 0);
     return this.clock - t > Math.max(5000, 3000 * exposure);
   }
@@ -929,6 +935,8 @@ export class ArgosApp {
     // Its selection ids start at 1 again: forget the old process's superseded clicks.
     if (restarted) this.field.restart();
     if (restarted) this.photometry.restart();
+    if (restarted) this.calibrate.restart();
+    void this.calibrate.refresh();
     const quiet = (what: string) => (err: unknown) => {
       // An API 1 server has none of these routes: keep the v1 behaviour.
       if (err instanceof ApiError && err.status === 404) return;
@@ -2406,7 +2414,7 @@ export class ArgosApp {
   stopAll(): void {
     // Autofocus has its own Stop AF (return to the start): plain Stop never ends it half-way.
     // A sequence is never stopped here (Escape included): Stop on the Run card or in Plan asks first.
-    if (this.cameraBusy && this.cameraOwner !== 'autofocus' && this.cameraOwner !== 'sequence') void this.stopCamera();
+    if (this.cameraBusy && this.cameraOwner !== 'autofocus' && this.cameraOwner !== 'sequence' && this.cameraOwner !== 'calibrate') void this.stopCamera();
     if (this.slewing) void this.stopMount();
   }
 
@@ -2567,6 +2575,7 @@ export class ArgosApp {
     if (!this.cameraReady) return 'connect the camera first';
     if (!this.canFocuser) return 'connect the focuser first';
     if (this.cameraOwner === 'sequence') return 'the sequence owns the camera';
+    if (this.cameraOwner === 'calibrate') return 'darks or flats are being taken';
     if (this.cameraOwner === 'single') return 'wait for the exposure in progress';
     return autofocusWheelGuard(this.filterwheel);
   }

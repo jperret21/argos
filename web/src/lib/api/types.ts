@@ -69,7 +69,7 @@ export interface CameraState {
   temperature_c?: number | null;
 }
 
-export type CameraOwner = 'idle' | 'live' | 'single' | 'autofocus' | 'sequence';
+export type CameraOwner = 'idle' | 'live' | 'single' | 'autofocus' | 'sequence' | 'calibrate';
 export type FrameType = 'light' | 'dark' | 'flat' | 'bias';
 
 export interface CameraLimits {

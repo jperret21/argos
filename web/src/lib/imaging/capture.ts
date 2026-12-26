@@ -82,6 +82,7 @@ export function frameNote(frameType: FrameType | string | undefined, wheel: Whee
 export function ownerReason(owner: string | undefined | null): string | null {
   if (owner === 'autofocus') return 'autofocus owns the camera until it ends';
   if (owner === 'sequence') return 'the sequence owns the camera';
+  if (owner === 'calibrate') return 'darks or flats are being taken';
   return null;
 }
 
