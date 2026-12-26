@@ -3268,7 +3268,8 @@ and grows across passes):
    only when set, X2; `EGAIN` from `camera.egain_table`, else the driver,
    else the sensor reference, S42) plus `MNTMODE`, `FOCUSPOS`, `FOCTEMP`
    and `TREADY` (0.5.1), never overwriting; `session.json` rewritten, each frame with the
-   `interval_s` and `cadence_s` the plan asked for (0.5.1); `observation.json` written with the first frame when the
+   `interval_s` and `cadence_s` the plan asked for, and what it took (0.5.1, s): `ready_s`
+   (start command to image ready), `download_s`, `save_s` (the FITS write); `observation.json` written with the first frame when the
    plan has `metadata` (S5: Qt's bytes, `sequence_plan.observation_json`);
 9. `frame_saved` (`source: "sequence"`, `run_root`, `index`, `record`) and
    OK "Saved <file>  HFD=<hfd> FWHM=<fwhm>  stars=<n>" (Qt

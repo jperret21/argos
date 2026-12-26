@@ -98,6 +98,7 @@ measured as the selected one, as before.
 |---|---|---|
 | FITS | no focus, no mount mode, no camera delay | `FOCUSPOS`, `FOCTEMP`, `MNTMODE`, `TREADY` (live) |
 | `session.json` | the requested pause between subs was lost | `interval_s` and `cadence_s` on each frame |
+| `session.json` | nothing on where the time goes between two subs | `ready_s`, `download_s` and `save_s` on each frame |
 | Mount mode | read at connect only: EQ to alt-az in the Seestar app left the star tracker without rotation | read again every 30 s |
 | Saturation flag | the Qt app's copy of the limit, whatever the telescope | the observer's limit, else the telescope profile's |
 | Bayer layout | the green plane assumed GRBG or GBRG | RGGB and BGGR files lose their first column, which puts green where it is read |
