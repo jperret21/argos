@@ -302,7 +302,10 @@ class CalibrateService:
         return wrapup.calibration(
             SequencePlan(steps=steps),
             tonight=[],
-            overhead=wrapup.overhead_s(self._frame_costs) or FRAME_COST_S,
+            # This set's own frames, else the telescope's last run (S96).
+            overhead=wrapup.overhead_s(self._frame_costs)
+            or self._hub.frame_time.overhead()[0]
+            or FRAME_COST_S,
             cadence=None,
             min_exposure_s=limits.exposure_min_s if limits is not None else None,
             dark_slot=hub.wheel.has_dark_slot,
