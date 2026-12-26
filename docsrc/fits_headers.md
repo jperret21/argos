@@ -127,8 +127,8 @@ synchronised. `DATE-LOC` is the same instant in the computer's time zone.
 | `EGAIN` | [e⁻/ADU] electron gain, with its source named in the comment |
 | `GAIN_E` | [e⁻/ADU] electron gain (AAVSO alias) |
 | `EPERDN` | [e⁻/ADU] electron gain (alias) |
-| `RDNOISE` | [e⁻] read noise, measured with `EGAIN` (S30 Pro, or your photon-transfer file) or from the sensor reference; source in the comment |
-| `FULLWELL` | [e⁻] full-well capacity, from the sensor reference |
+| `RDNOISE` | [e⁻] read noise, measured with `EGAIN` (S30 Pro, or your photon-transfer file) or from the sensor reference; source in the comment. Absent when the sensor is not known (S50 Pro) |
+| `FULLWELL` | [e⁻] full-well capacity, from the sensor reference; absent when the sensor is not known (S50 Pro) |
 | `XBINNING`, `YBINNING` | binning factors — always 1 |
 | `CCD-TEMP` | [°C] sensor temperature *(conditional)* |
 | `OFFSET` | electronic offset / bias setting *(conditional)* |
@@ -170,7 +170,7 @@ curve by 2.6 mmag against the Siril reduction: S73). The full chain is in {doc}`
 | Keyword | Meaning |
 |---|---|
 | `TELESCOP` | telescope name, from the active profile |
-| `INSTRUME` | sensor name — `IMX585` for the S30 Pro |
+| `INSTRUME` | sensor name — `IMX585` for the S30 Pro; "ZWO Seestar S50 Pro camera" for the S50 Pro, whose sensor is not confirmed |
 | `APTDIA` | [mm] aperture diameter — 30.0 for the S30 Pro |
 | `FOCALLEN` | [mm] focal length — 160.0 for the S30 Pro |
 | `FOCRATIO` | focal ratio — f/5.3 for the S30 Pro |

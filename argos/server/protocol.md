@@ -253,7 +253,8 @@ done by `argos.core.alpaca.telescope.Telescope`.
 | DELETE | `/api/devices` | — | DevicesState. Idempotent. | A15 |
 | POST | `/api/discovery` | DiscoveryBody (optional) | `202 {"job_id": "<id>", "job": Job}` | A16 |
 | GET | `/api/profiles` | — | ProfilesState | A17 |
-| PUT | `/api/profile` | `{"key": "s30pro"\|"s30"\|"s50"}` | ProfilesState | A17 |
+| PUT | `/api/profile` | `{"key": "s30pro"\|"s30"\|"s50"\|"s50pro"}` | ProfilesState | A17 |
+| POST | `/api/profile/accept-mismatch` | — | `{"accepted": true, "message"}`; `409 not_ready` when nothing disagrees | 0.5.1 |
 | GET | `/api/network` | — | NetworkState | A18 |
 | POST | `/api/network/check` | `{"internet": <bool>}` (optional, default false) | NetworkState | A18 |
 | GET | `/api/jobs` | — | `{"jobs": [Job, …]}`: every active job, then the last 20 finished ones (newest first) | A80 |
@@ -3448,6 +3449,7 @@ run, the running plan) against the devices and folders, worst level first;
 |---|---|---|---|
 | `run` | no run active | — | a run is active |
 | `camera` | connected (name, sensor) | — | not connected; autofocus owns it |
+| `profile` | the camera agrees with the telescope profile | it does not, and the observer accepted it (`POST /api/profile/accept-mismatch`, until the camera disconnects; the run's `session.json` keeps `profile_mismatch`) | it does not: Start answers `409 preflight_blocked` |
 | `plan` | frames and estimate | a plan warning (one note per issue, `plan:<code>[:<step>]`) | a plan error (`plan:<code>[:<step>]`); a Light / Flat step on the opaque slot (S7) |
 | `start_at` | now, or the scheduled time | already passed (starts at once) | not a time, or > 24 h ahead |
 | `object` | the plan's object | no object name (files say "Unknown", as Qt) | — |

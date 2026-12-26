@@ -56,7 +56,8 @@
   function behaviour(node: HTMLElement) {
     const back = new FocusReturn(document, focusTargetOf(anchor));
     let restore = true;
-    queueMicrotask(() => (focusableIn(node)[0] ?? node).focus({ preventScroll: true }));
+    // An override ([data-no-autofocus]) is never one Enter away from opening the popover.
+    queueMicrotask(() => (focusableIn(node).find((e) => !e.closest('[data-no-autofocus]')) ?? node).focus({ preventScroll: true }));
     // Keys used in the popover stay in it (a checkbox's Space is not a
     // shortcut), stopped at the document after the controls' own delegated
     // handlers ran (focus.ts keepKeysInside).

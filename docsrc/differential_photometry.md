@@ -325,7 +325,7 @@ flight recorder's `frame` record names the value and its source.
 
 The 0.228 is the photon transfer of **one** S30 Pro over three nights. Another unit
 of the same model may differ; your own photon-transfer file (step 2) is how to say
-so. The S30 and S50 profiles carry no measurement and no black level (unvalidated
+so. The S30, S50 and S50 Pro profiles carry no measurement and no black level (unvalidated
 profiles).
 
 :::{admonition} Before 0.5.0

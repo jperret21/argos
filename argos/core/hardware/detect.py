@@ -75,7 +75,7 @@ def mismatches(
 
     model = _named_model(camera_name)
     if model and model != profile.key:
-        note = f"the driver is a {camera_name!r}, profile {profile.key} is a {profile.name}"
+        note = f"the camera is {camera_name!r}, the profile is {profile.name}"
         if model not in catalog.PROFILES:
             note += "; ARGOS has no profile for this model yet, so do not trust its photometry"
         found.append(note)
@@ -119,6 +119,8 @@ def suggest(
         if len(by_sensor) == 1:
             return by_sensor[0]
 
+    # By size, the validated S30 Pro would win over the S50 Pro, which has the same pixels:
+    # two profiles then match and nothing is suggested.
     if width and height:
         by_size = [p for p in catalog.PROFILES.values() if _same_size(p, width, height)]
         if len(by_size) == 1:

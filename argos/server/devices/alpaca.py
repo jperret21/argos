@@ -76,17 +76,26 @@ class AlpacaCamera:
             width=int(self._cam.width), height=int(self._cam.height), bitpix=16, bayer=self._bayer
         )
 
+    def profile_conflicts(self) -> tuple[str, ...]:
+        """What this camera contradicts in the active telescope profile."""
+        return detect.mismatches(
+            hardware.profile(),
+            camera_name=self.name,
+            width=getattr(self._cam, "width", None),
+            height=getattr(self._cam, "height", None),
+        )
+
     def connect_report(self) -> ConnectReport:
         """The Qt connect messages (``device_session.py:368-415``), as data.
 
-        Profile mismatches are advisory: the profile is never switched here
-        (``detect.py`` module docstring); the observer decides.
+        The profile is never switched here (``detect.py`` module docstring): the observer
+        decides. A run is refused until they do (:meth:`profile_conflicts`).
         """
         report: ConnectReport = []
         scope = hardware.profile()
         width = getattr(self._cam, "width", None)
         height = getattr(self._cam, "height", None)
-        for note in detect.mismatches(scope, camera_name=self.name, width=width, height=height):
+        for note in self.profile_conflicts():
             report.append(("warning", f"Profile mismatch — {note}"))
         better = detect.suggest(camera_name=self.name, width=width, height=height)
         if better is not None and better.key != scope.key:

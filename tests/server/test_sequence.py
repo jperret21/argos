@@ -978,3 +978,35 @@ def test_preflight_ids_are_unique_and_plan_notes_name_their_issue(seq):
     # Wave 6b: "ok" only when keep-awake works (test_night.py); in-process tests take no
     # OS assertion, so the row is a note; the lid stays out of software reach either way.
     assert by_id["sleep"]["level"] == "note" and "lid open" in by_id["sleep"]["message"]
+
+
+def test_a_run_on_the_wrong_telescope_profile_is_refused_until_accepted(seq):
+    """An S50 Pro on the S30 Pro profile: the plate scale, gain and FITS cards would be
+    another telescope's. Accepting holds for this connection and is recorded."""
+    hub = seq.app.state.hub
+    accept = lambda: seq.post("/api/profile/accept-mismatch", headers=AUTH)  # noqa: E731
+    put_plan(seq, steps=[light(count=1)])
+    assert checks(seq)["profile"]["level"] == "ok"
+    assert accept().status_code == 409  # nothing to accept
+
+    said = "the camera is 'Seestar S50 Pro', the profile is ZWO Seestar S30 Pro"
+    hub._camera.profile_conflicts = lambda: (said,)
+    assert checks(seq)["profile"]["level"] == "block"
+    refused = seq.post("/api/sequence/start", headers=AUTH)
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "preflight_blocked"
+    assert said in refused.json()["error"]["message"]
+
+    assert accept().json() == {"accepted": True, "message": said}
+    assert checks(seq)["profile"]["level"] == "note"
+    assert seq.post("/api/sequence/start", headers=AUTH).status_code == 200
+    ended = wait_for(
+        lambda: (r := seq.get("/api/sequence", headers=AUTH).json())["state"] == "idle"
+        and r["last_result"]
+        and r
+    )
+    session = json.loads((Path(ended["last_result"]["run_root"]) / "session.json").read_text())
+    assert session["profile_mismatch"] == said
+    # another camera handle (a reconnection) asks again
+    hub._profile_accepted_for = object()
+    assert checks(seq)["profile"]["level"] == "block"

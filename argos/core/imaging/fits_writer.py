@@ -422,8 +422,14 @@ def _add_sensor_headers(
     hdr["EGAIN"] = (eg, f"[e-/ADU] electron gain ({egain_source})")
     hdr["EPERDN"] = (eg, "[e-/ADU] electron gain (alias)")
     hdr["GAIN_E"] = (eg, "[e-/ADU] electron gain (AAVSO alias)")
-    hdr["RDNOISE"] = (round(rdnoise, 3), f"[e-] read noise ({rdnoise_source})")
-    hdr["FULLWELL"] = (int(full_well), f"[e-] full-well capacity ({model.SENSOR_NAME} reference)")
+    # An unnamed sensor (the S50 Pro's) takes no other sensor's values.
+    if sensor or measured_rn or calibrated_rn is not None:
+        hdr["RDNOISE"] = (round(rdnoise, 3), f"[e-] read noise ({rdnoise_source})")
+    if sensor:
+        hdr["FULLWELL"] = (
+            int(full_well),
+            f"[e-] full-well capacity ({model.SENSOR_NAME} reference)",
+        )
     hdr["XBINNING"] = (1, "binning factor X")
     hdr["YBINNING"] = (1, "binning factor Y")
     if ctx.ccd_temp is not None:
@@ -444,7 +450,7 @@ def _add_instrument_headers(hdr: fits.Header, ctx: "FrameContext") -> None:
     """
     scope = hardware.profile()
     hdr["TELESCOP"] = (scope.name, "telescope name")
-    hdr["INSTRUME"] = (scope.sensor, "sensor / instrument name")
+    hdr["INSTRUME"] = (scope.sensor or f"{scope.name} camera", "sensor / instrument name")
     hdr["APTDIA"] = (scope.aperture_mm, "[mm] telescope aperture diameter")
     hdr["FOCALLEN"] = (scope.focal_length_mm, "[mm] telescope focal length")
     hdr["FOCRATIO"] = (round(scope.focal_ratio, 1), "focal ratio (f/number)")

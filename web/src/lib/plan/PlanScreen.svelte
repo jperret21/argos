@@ -512,7 +512,7 @@
       }}
     />
     <span class="grow"></span>
-    <ReadinessChip bind:open={preflightOpen} running={engaged ? stateChip(seq).label : false} items={run.preflight?.checks ?? null} error={run.preflightError} onrefresh={() => void run.loadPreflight(app.client)} draftStart={plan?.start_at_utc ? { t: Date.parse(plan.start_at_utc) / 1000, now } : null} />
+    <ReadinessChip bind:open={preflightOpen} running={engaged ? stateChip(seq).label : false} items={run.preflight?.checks ?? null} error={run.preflightError} onrefresh={() => void run.loadPreflight(app.client)} onacceptprofile={() => void run.acceptProfile(app.client)} draftStart={plan?.start_at_utc ? { t: Date.parse(plan.start_at_utc) / 1000, now } : null} />
     <RunTransport
       {seq}
       {now}

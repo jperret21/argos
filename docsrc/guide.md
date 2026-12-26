@@ -129,8 +129,10 @@ from it.
 
 **The telescope profile** is chosen on the **Connection** screen's
 **Instrument** card. Select the telescope you actually own. The S30 Pro is the
-reference profile, the one whose sensor ARGOS has measured; the S30 and S50 are
-selectable but marked *unvalidated*: do not use them for precision photometry.
+reference profile, the one whose sensor ARGOS has measured; the S30, S50 and S50 Pro
+are selectable but marked *unvalidated*: do not use them for precision photometry.
+When the connected camera is another model than the profile, a run is refused until
+you choose the right one, or press **Run anyway** in the readiness list.
 
 **Settings › Instrument.** If you have measured your own camera's gain with a
 photon-transfer analysis, put the folder of its `camera_calibration*.json`

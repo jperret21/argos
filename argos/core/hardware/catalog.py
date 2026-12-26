@@ -13,14 +13,10 @@ cross-check. Their sensor reference curves are available as fallbacks, but
 their CFA layout and Seestar-specific gain scaling still need hardware
 verification before precision photometry.
 
-The **S50 Pro** is deliberately absent from 0.4.1 even though its published
-telephoto specification is now sufficient to derive a physical plate scale:
-50 mm, 260 mm, 2.9 µm pixels and 3840 × 2160 (about 2.30 arcsec/pixel). What
-remains unverified is the raw Seestar CFA layout and the camera's gain,
-linearity and saturation behaviour. Exposing it as an ordinary selectable
-profile before that work would encourage scientifically unsafe quick-look
-photometry; it should be added with explicit unvalidated caveats once a raw
-frame validation is available.
+The **S50 Pro** (since 0.5.1) has its published optics and pixel geometry, enough for a
+plate scale (about 2.30 arcsec/pixel). Its sensor model is named differently from one source
+to the next, so it is left empty: no reference curve, read noise or full well of another
+sensor stands in for it.
 """
 
 from __future__ import annotations
@@ -133,10 +129,31 @@ S50 = TelescopeProfile(
     ap_host="10.0.0.1",
 )
 
+S50_PRO = TelescopeProfile(
+    key="s50pro",
+    name="ZWO Seestar S50 Pro",
+    validated=False,
+    caveats=(
+        "Sensor model not confirmed; gain, read noise and black level never measured",
+        *_UNSEEN,
+    ),
+    aperture_mm=50.0,
+    focal_length_mm=260.0,
+    pixel_size_um=2.9,
+    sensor_width_px=3840,
+    sensor_height_px=2160,
+    bayer_pattern="GRBG",
+    adc_bits=12,
+    full_well_adu=60000,
+    linearity_max_adu=50000,
+    filter_names=("Dark", "IR", "LP"),
+    ap_host="10.0.0.1",
+)
+
 
 #: Ordered registry, keyed by :attr:`TelescopeProfile.key`. The reference model
 #: comes first so pickers default to the one that is actually validated.
-PROFILES: dict[str, TelescopeProfile] = {p.key: p for p in (S30_PRO, S30, S50)}
+PROFILES: dict[str, TelescopeProfile] = {p.key: p for p in (S30_PRO, S30, S50, S50_PRO)}
 
 #: Used whenever config names a profile that does not exist.
 DEFAULT_PROFILE = S30_PRO
