@@ -19,7 +19,7 @@ from tests.server.conftest import AUTH, TOKEN, receive_json, receive_until, wait
 def test_profiles_list_with_derived_values(client):
     body = client.get("/api/profiles", headers=AUTH).json()
     assert body["active"] == "s30pro" and body["locked"] is False and body["locked_reason"] is None
-    assert [p["key"] for p in body["profiles"]] == ["s30pro", "s30", "s50"]
+    assert [p["key"] for p in body["profiles"]] == ["s30pro", "s30", "s50", "s50pro"]
     for record in body["profiles"]:
         profile = catalog.get(record["key"])
         assert record["validated"] is profile.validated
@@ -74,9 +74,9 @@ def test_profile_change_refused_while_a_device_is_connected(client):
 
 
 def test_unknown_profile_is_invalid(client):
-    response = client.put("/api/profile", json={"key": "s50pro"}, headers=AUTH)
+    response = client.put("/api/profile", json={"key": "s80"}, headers=AUTH)
     assert response.status_code == 400
-    assert "s30pro, s30, s50" in response.json()["error"]["message"]
+    assert "s30pro, s30, s50, s50pro" in response.json()["error"]["message"]
     assert client.put("/api/profile", json={}, headers=AUTH).status_code == 400
 
 

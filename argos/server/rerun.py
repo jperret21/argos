@@ -37,7 +37,7 @@ from argos.core.catalog.targets import ROLE_CHECK, ROLE_COMPARISON, ROLE_TARGET,
 from argos.core.config import observing_site
 from argos.core.imaging.fits_writer import filter_token
 from argos.core.imaging.green import green_plane, on_green_diagonal
-from argos.core.imaging.repaired import RepairedPixels
+from argos.core.imaging.repaired import RepairedPixels, ensemble_exclusion
 from argos.core.photometry.airmass import airmass_at, bjd_tdb, julian_date
 from argos.core.photometry.lightcurve import (
     LcPoint,
@@ -247,6 +247,8 @@ class BatchRequest:
     #: called once when a VSX/VSP star has no proper motion (GUARD: a core without
     #: ``TargetSet.backfill_proper_motions`` never calls it).
     proper_motions: Callable[[TargetSet], list] | None = None
+    #: S89: names of the stars that lookup could not ask Gaia about.
+    proper_motions_unanswered: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -283,13 +285,16 @@ class BatchResult:
     #: S67: frames with no detection (a target below SNR 3, or its zero point more than
     #: 1 mag from its median over the run): their points flagged suspect.
     frames_no_detection: int = 0
+    #: S89: stars without a proper motion because Gaia did not answer: measured at their
+    #: catalogue position.
+    stars_no_proper_motion: int = 0
 
     @property
     def ok(self) -> bool:
         return not self.error
 
 
-def _proper_motion_lookup(cfg_get) -> Callable[[TargetSet], list] | None:
+def _proper_motion_lookup(cfg_get, unanswered: list[str]) -> Callable[[TargetSet], list] | None:
     """S77 (release ``imaging_page._on_rerun_subs``): the Gaia DR3 sources of a set's
     VSX/VSP stars (``gaia_sources_for_set``, cached; online when the field-star
     catalogue is), or None without that core function (GUARD)."""
@@ -299,7 +304,7 @@ def _proper_motion_lookup(cfg_get) -> Callable[[TargetSet], list] | None:
     if lookup is None:
         return None
     allow = bool(cfg_get("catalog.field_stars_enabled", True))
-    return functools.partial(lookup, allow_network=allow)
+    return functools.partial(lookup, allow_network=allow, unanswered=unanswered)
 
 
 class BatchRun:
@@ -428,6 +433,7 @@ class BatchRun:
                 frames_no_target_point=self._frames_no_target_point,
                 frames_rotation_unsolved=self._frames_rotation_unsolved,
                 frames_no_detection=self._frames_no_detection,
+                stars_no_proper_motion=len(self._req.proper_motions_unanswered),
             )
             multi_filter = len({lc.filter_name for lc in curves.values()}) > 1
             for key in sorted(self._check_keys):
@@ -635,7 +641,15 @@ class BatchRun:
                 off_centre=True if s.key() in excluded else None,
             )
 
-        exclude = {"exclude": excluded} if core is not None else {}
+        repaired = self._repaired.stars_on(wcs, self._tset.stars)  # S86
+        if repaired:
+            self._points_repaired += len(repaired)
+            diag.record("event", frame=frame_no, what="repaired_pixel", stars=sorted(repaired))
+        comparisons = frozenset(s.key() for s in self._tset.by_role(ROLE_COMPARISON))
+        left_out, doubtful = ensemble_exclusion(  # S88
+            repaired, comparisons, excluded, params.min_comps
+        )
+        exclude: dict[str, Any] = {"exclude": left_out}
         if _MEASURE_TAKES_STAR_AIRMASS:
             # S74: each star's scintillation at the airmass its row gets (S66, S78).
             exclude["star_airmass"] = lambda star: self._airmass(jd, star)
@@ -660,13 +674,13 @@ class BatchRun:
                     note=res.diff.note or None,
                 )
         token = filter_token(filter_name)  # one curve per (star, filter): S49
-        # S86: flagged only; a comparison on a repaired pixel stays in the ensemble.
-        repaired = self._repaired.stars_on(wcs, self._tset.stars)
-        if repaired:
-            self._points_repaired += len(repaired)
-            diag.record("event", frame=frame_no, what="repaired_pixel", stars=sorted(repaired))
         points = self._emit_points(
-            results, jd, curves, flagged=not anchored, token=token, off_centre=excluded | repaired
+            results,
+            jd,
+            curves,
+            flagged=not anchored or doubtful,
+            token=token,
+            off_centre=excluded | repaired,
         )
         self._judge_later(frame_no, fpath.name, results, points, excluded)
         return True
@@ -1105,6 +1119,7 @@ class BatchRun:
                     exc,
                 )
                 found = 0
+                self._req.proper_motions_unanswered[:] = [s.auid or s.display_name for s in missing]
             if found:
                 tset = copy
                 logger.info(
@@ -1533,6 +1548,7 @@ class RerunService:
             def stage(text: str) -> None:
                 ctx.progress(None, stage=text)
 
+            unanswered: list[str] = []
             request = BatchRequest(
                 fits_paths=paths,
                 wcs=wcs,
@@ -1544,7 +1560,8 @@ class RerunService:
                 diagnostics=bool(diagnostics),
                 egain_table=egain_table,
                 solver=_frame_solver(cfg_get, _wcs_centre(wcs), ctx.cancel_event, stage),
-                proper_motions=_proper_motion_lookup(cfg_get),  # S77
+                proper_motions=_proper_motion_lookup(cfg_get, unanswered),  # S77
+                proper_motions_unanswered=unanswered,
             )
             ctx.progress(0, len(paths), stage="measuring", message=None)
             run = BatchRun(request, cancel=ctx.cancel_event, progress=progress)
@@ -1674,6 +1691,16 @@ class RerunService:
                 f" → {out_dir}.",
             )
         )
+        if result.stars_no_proper_motion:
+            notes.append(
+                (
+                    "warning",
+                    "Batch photometry: Gaia did not answer for"
+                    f" {plural(result.stars_no_proper_motion, 'star')}: without a proper motion"
+                    " they are measured at their catalogue position, which can move the"
+                    " magnitudes of a fast star by a few mmag. Re-run when Gaia answers (S89).",
+                )
+            )
         if result.frames_resolved:
             notes.append(
                 (
@@ -1819,6 +1846,7 @@ class RerunService:
             "stars_off_centre": result.stars_off_centre,
             "frames_rotation_unsolved": result.frames_rotation_unsolved,
             "frames_no_target_point": result.frames_no_target_point,
+            "stars_no_proper_motion": result.stars_no_proper_motion,
             "frames_no_detection": result.frames_no_detection,
             "frames_header_airmass": result.frames_header_airmass,
             "frames_site_wrong": result.frames_site_wrong,

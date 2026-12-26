@@ -253,7 +253,8 @@ done by `argos.core.alpaca.telescope.Telescope`.
 | DELETE | `/api/devices` | — | DevicesState. Idempotent. | A15 |
 | POST | `/api/discovery` | DiscoveryBody (optional) | `202 {"job_id": "<id>", "job": Job}` | A16 |
 | GET | `/api/profiles` | — | ProfilesState | A17 |
-| PUT | `/api/profile` | `{"key": "s30pro"\|"s30"\|"s50"}` | ProfilesState | A17 |
+| PUT | `/api/profile` | `{"key": "s30pro"\|"s30"\|"s50"\|"s50pro"}` | ProfilesState | A17 |
+| POST | `/api/profile/accept-mismatch` | — | `{"accepted": true, "message"}`; `409 not_ready` when nothing disagrees | 0.5.1 |
 | GET | `/api/network` | — | NetworkState | A18 |
 | POST | `/api/network/check` | `{"internet": <bool>}` (optional, default false) | NetworkState | A18 |
 | GET | `/api/jobs` | — | `{"jobs": [Job, …]}`: every active job, then the last 20 finished ones (newest first) | A80 |
@@ -3448,6 +3449,7 @@ run, the running plan) against the devices and folders, worst level first;
 |---|---|---|---|
 | `run` | no run active | — | a run is active |
 | `camera` | connected (name, sensor) | — | not connected; autofocus owns it |
+| `profile` | the camera agrees with the telescope profile | it does not, and the observer accepted it (`POST /api/profile/accept-mismatch`, until the camera disconnects; the run's `session.json` keeps `profile_mismatch`) | it does not: Start answers `409 preflight_blocked` |
 | `plan` | frames and estimate | a plan warning (one note per issue, `plan:<code>[:<step>]`) | a plan error (`plan:<code>[:<step>]`); a Light / Flat step on the opaque slot (S7) |
 | `start_at` | now, or the scheduled time | already passed (starts at once) | not a time, or > 24 h ahead |
 | `object` | the plan's object | no object name (files say "Unknown", as Qt) | — |
@@ -4468,6 +4470,7 @@ RerunResult = {"out_dir": path, "folder": string, "source": Source,   // open it
                "stars_off_centre": int,         // S69 (b): comparison/check rows > 1 px off
                "frames_rotation_unsolved": int, // S69 (a): such a re-solve failed (tracker kept)
                "frames_no_target_point": int,   // S69 (b): every comparison off-centre
+               "stars_no_proper_motion": int,   // S89: Gaia did not answer, measured at the catalogue position
                "frames_no_detection": int,      // S67: points flagged no_detection (suspect)
                "frames_header_airmass": int,    // S66: airmass = the frame's header AIRMASS
                "frames_site_wrong": int,        // S66: header says the Settings site > 5° off
@@ -4509,7 +4512,8 @@ RerunResult = {"out_dir": path, "folder": string, "source": Source,   // open it
   `409 no_comparisons` (Qt's texts). S77 (GUARD): the set's VSX/VSP stars
   without a proper motion take their Gaia DR3 one at the start
   (`gaia_sources_for_set`, cached, online when Settings' field-star catalogue
-  is; a failure is a WARN and the catalogue positions; each cone gives up after
+  is; a failure is a WARN, counted in `stars_no_proper_motion` (S89), and the
+  catalogue positions; an HTTP refusal is asked again after 1 and 2 s; each cone gives up after
   5 s, the stars after a failure are read from the cache only, and the job's
   cancel stops the lookup between stars; the job's message reads "proper
   motions (Gaia DR3)" meanwhile), every frame measures the set at its date, and

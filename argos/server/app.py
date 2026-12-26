@@ -1176,6 +1176,10 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
     def sequence_state() -> dict[str, Any]:
         return hub.sequence.record()
 
+    @api.post("/profile/accept-mismatch")
+    def profile_accept_mismatch() -> dict[str, Any]:
+        return hub.accept_profile()
+
     @api.post("/sequence/start")
     def sequence_start(body: SequenceStartBody | None = None) -> dict[str, Any]:
         given = body is not None and "start_at_utc" in body.model_fields_set

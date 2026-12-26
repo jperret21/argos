@@ -340,6 +340,7 @@ describe('Re-run dialog (A76, M50)', () => {
       frames_done: 24,
       frames_rotation_unsolved: 7,
       frames_no_target_point: 1,
+      stars_no_proper_motion: 2,
       frames_no_detection: 1,
       frames_header_airmass: 24,
       frames_site_wrong: 24,
@@ -347,7 +348,7 @@ describe('Re-run dialog (A76, M50)', () => {
     })!;
     expect(r.frames_header_airmass).toBe(24);
     expect(rerunResultText(r)).toBe(
-      '24 of 24 frames · 1 curve · 7 not re-solved for rotation · 1 without a target point · 1 no detection (suspect) · site in Settings wrong on 24 → photometry_rerun_z/',
+      '24 of 24 frames · 1 curve · 7 not re-solved for rotation · 1 without a target point · 2 stars without a proper motion (no answer from Gaia) · 1 no detection (suspect) · site in Settings wrong on 24 → photometry_rerun_z/',
     );
     const old = parseRerunResult({ out_dir: '/s/r', folder: 'r', frames_total: 1, frames_done: 1, curves: [] })!;
     expect([old.frames_rotation_unsolved, old.frames_no_target_point, old.frames_no_detection, old.frames_site_wrong]).toEqual([0, 0, 0, 0]);

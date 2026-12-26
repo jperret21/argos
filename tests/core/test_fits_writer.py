@@ -147,6 +147,18 @@ def test_s30_uses_the_imx662_reference_when_driver_has_no_egain(tmp_path: Path) 
     assert "IMX662 reference" in hdr.comments["RDNOISE"]
 
 
+def test_an_unnamed_sensor_gets_no_other_sensors_noise(tmp_path: Path) -> None:
+    """The S50 Pro's read noise and full well are unknown: no card, not the IMX585's."""
+    active.set_profile(catalog.get("s50pro"))
+    try:
+        hdr = _write_frame(tmp_path)
+    finally:
+        active.set_profile(catalog.S30_PRO)
+
+    assert hdr["INSTRUME"] == "ZWO Seestar S50 Pro camera"
+    assert "RDNOISE" not in hdr and "FULLWELL" not in hdr
+
+
 def test_default_profile_headers_are_the_s30_pro(tmp_path: Path) -> None:
     hdr = _write_frame(tmp_path)
     assert hdr["TELESCOP"] == "ZWO Seestar S30 Pro"
@@ -245,7 +257,7 @@ def test_egain_header_is_the_measured_one_at_gain_80_s73(tmp_path: Path) -> None
     hdr = _write_frame(tmp_path, context=ctx, gain=80)
     assert hdr["EGAIN"] == pytest.approx(0.228)  # 0.8 (the driver) before the fix
     assert "S30 Pro PTC" in hdr.comments["EGAIN"]
-    assert hdr["RDNOISE"] == pytest.approx(2.6)
+    assert hdr["RDNOISE"] == pytest.approx(4.2)
     assert "S30 Pro PTC" in hdr.comments["RDNOISE"]
     (tmp_path / "b").mkdir()
     assert _write_frame(tmp_path / "b", gain=80)["EGAIN"] == pytest.approx(0.228)  # not 1.723
@@ -254,7 +266,7 @@ def test_egain_header_is_the_measured_one_at_gain_80_s73(tmp_path: Path) -> None
     assert scaled["EGAIN"] == pytest.approx(0.1811, abs=1e-4)
     assert "S30 Pro PTC scaled" in scaled.comments["EGAIN"]
     # the read noise measured at gain 80, used at a scaled gain (owner's call, S73)
-    assert scaled["RDNOISE"] == pytest.approx(2.6)
+    assert scaled["RDNOISE"] == pytest.approx(4.2)
     assert "S30 Pro PTC scaled" in scaled.comments["RDNOISE"]
     (tmp_path / "d").mkdir()
     table = FrameContext(egain_driver=0.8, egain_table={"80": 0.25})
@@ -267,7 +279,7 @@ def test_egain_header_takes_the_observers_photon_transfer_file_first_s73(
     """S73 amended (the owner's call of 2026-11-16): the observer's own photon-transfer
     file at the frame's gain comes before the profile's measurement (another unit) and
     the driver; ``EGAIN`` and ``RDNOISE`` name it. Before the fix the profile's 0.228
-    and 2.6 e- were written whatever the file said."""
+    and 4.2 e- were written whatever the file said."""
     import json
 
     from argos.core.imaging import imx585

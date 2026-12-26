@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from argos.core.imaging.repaired import RepairedPixels
+from argos.core.imaging.repaired import RepairedPixels, ensemble_exclusion
 
 #: (y, x): two on the green diagonal of a GRBG frame, one red.
 REPAIRED = [(40, 60), (81, 33), (50, 71)]
@@ -55,3 +55,14 @@ def test_a_calibrated_float_frame_is_accepted_and_ignored():
     found = RepairedPixels()
     found.add(np.random.default_rng(1).random((60, 80)).astype(np.float32) * 60000)
     assert len(found) == 0
+
+
+def test_a_comparison_on_a_repaired_pixel_leaves_the_ensemble_if_enough_remain_s88():
+    comps, none = frozenset("abc"), frozenset()
+    assert ensemble_exclusion(none, comps, none, 2) == (none, False)
+    assert ensemble_exclusion(frozenset("a"), comps, none, 2) == (frozenset("a"), False)
+    # two would remain fewer than the minimum: kept, and the frame is doubtful
+    assert ensemble_exclusion(frozenset("ab"), comps, none, 2) == (none, True)
+    assert ensemble_exclusion(frozenset("a"), comps, frozenset("b"), 2) == (frozenset("b"), True)
+    # a target on a repaired pixel is no reason to doubt the zero point
+    assert ensemble_exclusion(frozenset("t"), frozenset("a"), none, 2) == (none, False)

@@ -59,12 +59,15 @@ def test_sensor_name_identifies_the_profile():
     assert detect.suggest(camera_name="ZWO Seestar (IMX585)").key == "s30pro"
 
 
-def test_unique_resolution_identifies_the_profile():
+def test_unique_resolution_identifies_the_profile(monkeypatch):
+    monkeypatch.setattr(catalog, "PROFILES", {"s30pro": catalog.S30_PRO, "s50": catalog.S50})
     assert detect.suggest(width=3840, height=2160).key == "s30pro"
+    assert detect.suggest(width=2160, height=3840).key == "s30pro"  # portrait
 
 
 def test_ambiguous_resolution_suggests_nothing():
-    """The S30 and S50 share 1920×1080 — a coin flip here would be trusted."""
+    """Two models share each size — a coin flip here would be trusted."""
+    assert detect.suggest(width=3840, height=2160) is None
     assert detect.suggest(width=1920, height=1080) is None
 
 
@@ -75,16 +78,16 @@ def test_unknown_camera_suggests_nothing():
 def test_a_portrait_frame_is_the_same_sensor():
     """The S30 Pro's own driver reports 2160×3840."""
     assert detect.mismatches(catalog.S30_PRO, width=2160, height=3840) == ()
-    assert detect.suggest(width=2160, height=3840).key == "s30pro"
     assert detect.mismatches(catalog.S30_PRO, width=1080, height=1920)
 
 
 def test_an_s50_pro_is_not_taken_for_an_s30_pro():
     """Both have 3840×2160 pixels, at 2.30 and 3.74 arcsec each."""
     name = "ZWO Seestar S50 Pro Telephoto Camera"
-    assert detect.suggest(camera_name=name, width=2160, height=3840) is None
+    assert detect.suggest(camera_name=name, width=2160, height=3840).key == "s50pro"
+    assert detect.suggest(width=2160, height=3840) is None  # the size alone names neither
     found = detect.mismatches(catalog.S30_PRO, camera_name=name, width=2160, height=3840)
-    assert len(found) == 1 and "no profile for this model" in found[0]
+    assert len(found) == 1 and "S50 Pro" in found[0]
 
 
 def test_the_model_in_the_name_separates_the_s30_and_the_s50():
@@ -105,7 +108,7 @@ def test_the_names_the_seestar_driver_really_uses():
     assert suggested(s30_pro) == "s30pro"
     assert detect.mismatches(catalog.S30_PRO, camera_name=s30_pro, width=2160, height=3840) == ()
     assert suggested("Seestar S50_ab12cd34 Telephoto Camera") == "s50"
-    assert suggested("Seestar S50 Pro_ab12cd34 Telephoto Camera") is None
+    assert suggested("Seestar S50 Pro_ab12cd34 Telephoto Camera") == "s50pro"
     assert suggested("Seestar S30 Plus_ab12cd34 Telephoto Camera") is None
 
 

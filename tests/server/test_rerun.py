@@ -790,3 +790,48 @@ def test_a_star_on_a_repaired_pixel_is_flagged_and_nothing_else_changes_s86(reru
     assert [r["suspect"] for r in hit[target]] == ["1"] * 4
     others = [r for name, table in hit.items() if name != target for r in table]
     assert others and all(r["suspect"] == "0" for r in others)
+
+
+def test_a_comparison_on_a_repaired_pixel_leaves_that_zero_point_s88(rerun_client, monkeypatch):
+    """One of the comparisons is on a repaired pixel: left out while enough remain; else it
+    stays in and the frame's points are all suspect. Counted on the relative flux, which
+    clips no star."""
+    from argos.core.imaging.repaired import RepairedPixels
+
+    session = make_session(rerun_client.root)
+    comps = [s.key() for s in TargetSet.load(session / "targets.json").by_role("comparison")]
+    monkeypatch.setattr(RepairedPixels, "stars_on", lambda self, wcs, stars: frozenset(comps[:1]))
+
+    def target_rows(minimum: int) -> list[dict]:
+        answer = rerun_client.patch(
+            "/api/config", json={"photometry.min_comparisons": minimum}, headers=AUTH
+        )
+        assert answer.status_code == 200, answer.text
+        job = run_job(
+            rerun_client,
+            rerun_client.post("/api/review/rerun", json={"session": str(session)}, headers=AUTH),
+        )
+        assert job["state"] == "done", job
+        out = Path(job["result"]["out_dir"])
+        return list(csv.DictReader(next(out.glob("target_*.csv")).open()))
+
+    left_out = target_rows(len(comps) - 1)
+    assert {r["relative_comps_used"] for r in left_out} == {str(len(comps) - 1)}
+    assert {r["suspect"] for r in left_out} == {"0"}
+    kept = target_rows(len(comps))
+    assert {r["relative_comps_used"] for r in kept} == {str(len(comps))}
+    assert {r["suspect"] for r in kept} == {"1"}
+
+
+def test_a_re_run_without_an_answer_from_gaia_says_so_s89(tmp_path, monkeypatch):
+    path = tmp_path / "XX_Test_ir_light_00001.fit"
+    _write(path, 0)
+    req = _request([path], tmp_path / "out")
+
+    def lookup(_tset, cancel=None):
+        raise RuntimeError("The Gaia catalogue cannot be reached.")
+
+    req.proper_motions = lookup
+    wanted = [s for s in req.target_set.stars if s.source in ("vsx", "vsp")]
+    result = rerun_module.BatchRun(req).run()
+    assert result.stars_no_proper_motion == len(wanted) > 0

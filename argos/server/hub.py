@@ -323,6 +323,8 @@ class Hub:
         #: The star database download and where it goes (tests replace both).
         self.star_database_fetch: star_database.Fetch = star_database.requests_fetch
         self.star_database_dir: Path = star_database.DESTINATION
+        #: The camera handle whose disagreement with the profile the observer accepted.
+        self._profile_accepted_for: Any = None
         #: Folders the file listing and the support bundle may touch (row A11).
         self.fs_roots = AllowedRoots(
             self.config.get, extra=lambda: (self.config.directory, self._settings.log_dir)
@@ -795,6 +797,30 @@ class Hub:
         with self._lock:
             reason = self._profile_locked_reason()
         return profile_records.profiles_state(reason, self.config.get("hardware.overrides", {}))
+
+    def profile_conflict(self) -> tuple[str, bool]:
+        """``(what the connected camera contradicts in the profile, "" for nothing; did the
+        observer accept it for this connection)``."""
+        with self._lock:
+            camera, accepted = self._camera, self._profile_accepted_for
+        conflicts = getattr(camera, "profile_conflicts", None)
+        text = "; ".join(conflicts()) if conflicts is not None else ""
+        return text, camera is not None and accepted is camera
+
+    def accept_profile(self) -> dict[str, Any]:
+        """``POST /api/profile/accept-mismatch``: until the camera disconnects."""
+        text, _ = self.profile_conflict()
+        if not text:
+            raise ApiError(409, "not_ready", "The camera agrees with the telescope profile.")
+        with self._lock:
+            self._profile_accepted_for = self._camera
+        self.log(
+            "warning",
+            f"Running with the {active.profile().name} profile although {text}.",
+            source="server",
+            topic="equipment",
+        )
+        return {"accepted": True, "message": text}
 
     def set_profile(self, key: str) -> dict[str, Any]:
         """``PUT /api/profile``: port of ``apply_telescope_profile``.

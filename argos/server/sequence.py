@@ -57,6 +57,7 @@ from argos.core.imaging.sequencer import (
     plan_to_dict,
     total_frames,
 )
+from argos.core.hardware import active as hardware_active
 from argos.core.imaging.session_log import SESSION_FILENAME, FrameRecord, SessionLog
 from argos.core.imaging.sky_geometry import horizontal_at
 from argos.core.photometry.airmass import julian_date
@@ -640,7 +641,11 @@ class SequenceService:
         base_dir = Path(plan.base_dir) if plan.base_dir is not None else hub._sessions_root()
         blocks = [
             c
-            for c in (self._check_output(base_dir), self._check_disk(plan, base_dir)[0])
+            for c in (
+                self._check_profile(),
+                self._check_output(base_dir),
+                self._check_disk(plan, base_dir)[0],
+            )
             if c["level"] == "block"
         ]
         if blocks:
@@ -1439,6 +1444,7 @@ class SequenceService:
                 object_name=run.plan.object_name,
                 software=SOFTWARE_ID,
                 started_utc=start.isoformat(),
+                profile_mismatch=self._hub.profile_conflict()[0],
             )
             self._write_observation(run)
         run.session_log.add(record)
@@ -2073,6 +2079,7 @@ class SequenceService:
                 else "sensor unknown"
             )
             add("camera", "ok", f"{cam_name or 'Camera'} connected ({size}).")
+            checks.append(self._check_profile())
         # plan
         plan_notes: list[dict[str, Any]] = []
         if plan is None:
@@ -2183,6 +2190,27 @@ class SequenceService:
             return []
         issues = value.get("issues") if isinstance(value, dict) else None
         return [i for i in issues or [] if isinstance(i, dict) and i.get("level") != "error"]
+
+    def _check_profile(self) -> dict[str, Any]:
+        """The camera against the telescope profile: every frame's plate scale, gain and
+        FITS cards come from the profile, so a run on the wrong one is refused until the
+        observer accepts it."""
+        name = hardware_active.profile().name
+        text, accepted = self._hub.profile_conflict()
+        if not text:
+            return {"id": "profile", "level": "ok", "message": f"Telescope profile: {name}."}
+        if accepted:
+            return {
+                "id": "profile",
+                "level": "note",
+                "message": f"Running anyway with the {name} profile: {text}.",
+            }
+        return {
+            "id": "profile",
+            "level": "block",
+            "message": f"The camera does not match the telescope profile: {text}. Disconnect "
+            "and choose the right telescope in Connection, or run anyway.",
+        }
 
     def _check_mount(self, add: Callable[..., None], lights: bool) -> None:
         hub = self._hub

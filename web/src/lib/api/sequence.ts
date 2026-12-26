@@ -212,7 +212,7 @@ export function checkSequence(m: unknown): SequenceState | null {
 export type PreflightLevel = 'ok' | 'note' | 'block';
 const LEVELS: ReadonlySet<string> = new Set(['ok', 'note', 'block']);
 
-/** One check: run, camera, plan, start_at, object, mount, site, wheel, focuser, altitude, output, disk, calibration, lid. */
+/** One check: run, camera, profile, plan, start_at, object, mount, site, wheel, focuser, altitude, output, disk, calibration, lid. */
 export interface PreflightItem {
   id: string;
   level: PreflightLevel;
@@ -349,6 +349,8 @@ export const sequenceApi = {
   /** A62. Without `startAt` the draft's own start time applies; null starts now; a time schedules (Q-P2). */
   start: (c: SeqClient, startAt?: number | null, o?: RequestOptions) =>
     c.request<unknown>('POST', '/api/sequence/start', startAt === undefined ? {} : { start_at_utc: startAt === null ? null : isoOf(startAt) }, o),
+  /** Accept a camera that contradicts the telescope profile, until it disconnects. */
+  acceptProfile: (c: SeqClient, o?: RequestOptions) => c.request<unknown>('POST', '/api/profile/accept-mismatch', {}, o),
   pause: (c: SeqClient, o?: RequestOptions) => c.request<unknown>('POST', '/api/sequence/pause', {}, o),
   resume: (c: SeqClient, o?: RequestOptions) => c.request<unknown>('POST', '/api/sequence/resume', {}, o),
   stop: (c: SeqClient, o?: RequestOptions) => c.request<unknown>('POST', '/api/sequence/stop', {}, o),
