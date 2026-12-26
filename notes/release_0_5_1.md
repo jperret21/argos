@@ -17,6 +17,9 @@ Fixes found on the first live day with an S30 Pro (2026-12-26) and by a first-ti
 - **Proper motions (S89).** A re-run made while Gaia was down measured fast stars at their
   old position. `pm_source` is absent from the star in the re-run's `targets.json`.
 
+- **Several telescopes (S90).** A re-run made with another telescope selected than the one
+  that took the frames has wrong errors and slightly wrong magnitudes. Run it again.
+
 ## S86: a star centred on a repaired pixel is flagged
 
 **What was wrong.** The S30 Pro replaces 8 464 pixels by the mean of their four same-colour
@@ -64,6 +67,25 @@ with an answer and one without, differed by 1 to 5 mmag on most points. The one 
 said nothing the observer would see.
 **What changed.** A refusal is asked again twice, and a re-run left without an answer says
 so in its result (`stars_no_proper_motion`).
+
+## S90: a saved frame is measured as its own telescope
+
+**What was wrong.** A re-run or an opened file took the black level, the aperture (for
+scintillation), the linearity limit and the plate-solve scale of the telescope selected in
+Settings, not of the one that took the frame. A frame without a usable `EGAIN` also took
+the selected telescope's e-/ADU, at the Camera form's gain.
+**What changed.** All of them follow the frame's `TELESCOP`. The observer's own linearity
+limit is kept. The same files give the same curves whatever telescope is selected (test).
+When the camera's e-/ADU is not known (an S50 Pro without a driver value or a
+photon-transfer file), the curve CSV says so in a new last column, `gain_known`, the AAVSO
+report has `MERR` = `na`, and the export preview warns.
+**Effect.** RR Lyr 2026-09-25, 24 frames, 7 stars, 168 points. With the S50 selected, 0.5.0's
+rule moved the magnitudes by up to 16 mmag (rms 3.1) and the errors by a factor of 0.84 to
+1.42; now nothing moves. With the S30 Pro selected, nothing changes.
+**Limits.** The 3-sigma detection rule and the comparisons' weights still use the
+placeholder of 1.0 e-/ADU when the gain is not known. Forced on the same frames (true value
+0.228), it moves the magnitudes by up to 19 mmag (rms 3.7). A file that names no telescope ARGOS knows is
+measured as the selected one, as before.
 
 ## Fixed
 

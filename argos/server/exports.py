@@ -421,7 +421,7 @@ class ExportService:
         data, sel, args, info, refusal = self._aavso_plan(body)
         targets = []
         total = {k: 0 for k in EXCLUDED_KEYS}
-        flagged_rows = unverified_rows = 0
+        flagged_rows = unverified_rows = error_unknown = 0
         flagged_points: list[dict[str, Any]] = []
         for c in sel.curves:
             counts = _counts(c.lc)
@@ -467,6 +467,7 @@ class ExportService:
                 summary = write_report(path, sel, preview_args)
                 lines = path.read_text(encoding="utf-8").splitlines()
             data_lines = [ln for ln in lines if not ln.startswith("#")]
+            error_unknown = sum(ln.split(",")[3] == "na" for ln in data_lines)  # S90
             head = "\n".join(lines[: len(lines) - len(data_lines) + _HEAD_ROWS]) + "\n"
             for ln in data_lines:
                 fields = ln.split(",")
@@ -523,6 +524,18 @@ class ExportService:
                         " (S56): nothing verified the apertures. The rule is conservative:"
                         " re-run the photometry on this session first (S58), which verifies"
                         " each such frame with a plate solve and flags only those it cannot."
+                    ),
+                }
+            )
+        if error_unknown:
+            warnings.append(
+                {
+                    "code": "error_unknown",
+                    "count": error_unknown,
+                    "message": (
+                        f"{plural(error_unknown, 'row')} would be written with MERR na: the"
+                        " camera's e-/ADU was not known, so the error is not either. Give ARGOS"
+                        " your photon-transfer file (Settings), then re-run the photometry."
                     ),
                 }
             )

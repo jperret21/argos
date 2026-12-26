@@ -160,7 +160,8 @@ def from_profile(profile: TelescopeProfile | None, gain_setting) -> Egain | None
 
     A value scaled from another gain carries the measured read noise too (the owner's
     decision: the profile's, 4.2 e- on the S30 Pro (S87), rather than the 1.5 e- Settings
-    default) and is logged once as "scaled, not measured" unless a measurement confirmed it (gain 100).
+    default) and is logged once as
+    "scaled, not measured" unless a measurement confirmed it (gain 100).
     """
     if profile is None:
         return None
@@ -263,7 +264,9 @@ def of_frame(header, table=None) -> Egain | None:
     profile's photon-transfer
     measurement (S73: an S30 Pro frame at gain 80 says 0.8 or 1.723, the driver's or
     the reference curve's, where the camera measures 0.228); then its ``EGAIN``.
-    None (the caller keeps its live chain) when nothing is usable.
+    A frame that names its telescope never gets another one's value (S90): without any of
+    these it takes that telescope's reference curve, else ``SOURCE_UNKNOWN``. None (the
+    caller keeps its live chain) only when the frame names no telescope ARGOS knows.
     """
     gain = header.get("GAIN")
     if isinstance(gain, bool) or not isinstance(gain, (int, float)):
@@ -296,7 +299,11 @@ def of_frame(header, table=None) -> Egain | None:
             return value
     if written is not None:
         return Egain(written, SOURCE_HEADER)
-    return None
+    if profile is None:
+        return None
+    if gain is None:
+        return Egain(1.0, SOURCE_UNKNOWN)
+    return live(int(gain), profile=profile)
 
 
 def _comment(header, key: str) -> str:

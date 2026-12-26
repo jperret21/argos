@@ -38,6 +38,7 @@ import numpy as np
 from argos.core import catalog as core_catalog
 from argos.core.catalog.targets import ROLE_TARGET, TargetSet
 from argos.core.hardware import active
+from argos.core.hardware.egain import profile_of_header
 from argos.core.imaging.astrometry_session import (
     build_solve_settings,
     full_res_scale,
@@ -462,7 +463,9 @@ class FileService:
         green = np.clip(green_plane(arr), 0, 65535)
         gs = (int(green.shape[0]), int(green.shape[1]))
         hint = header_hint(header)
-        settings = build_solve_settings(self._cfg, gs, live=False, mount_radec=hint)
+        settings = build_solve_settings(
+            self._cfg, gs, live=False, mount_radec=hint, profile=profile_of_header(header)
+        )
         hint_text = (
             f"(hint RA {hint[0]:.3f}h Dec {hint[1]:+.2f}° from the FITS header)"
             if hint

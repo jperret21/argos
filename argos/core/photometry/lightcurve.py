@@ -29,6 +29,7 @@ _COLUMNS = (
     "relative_comps_used",
     "saturated",
     "suspect",
+    "gain_known",
 )
 
 #: Session export retains the identity and role of every measured star.  Older
@@ -66,6 +67,9 @@ class LcPoint:
     #: frame (the field moved, or cloud: S35's rule on an old file). Not a CSV column:
     #: the reason only names the point in the AAVSO export's count.
     no_detection: bool = False
+    #: S90: False when the camera's e-/ADU was not known: the errors are computed with a
+    #: placeholder, and an AAVSO report says ``na``.
+    gain_known: bool = True
 
 
 @dataclass
@@ -180,6 +184,7 @@ def _row(p: LcPoint) -> list:
         p.relative_comps_used,
         int(p.saturated),
         int(p.suspect),
+        int(p.gain_known),
     ]
 
 
@@ -248,6 +253,7 @@ def _point_from_row(row: dict[str, str]) -> LcPoint:
         relative_comps_used=int(row.get("relative_comps_used") or 0),
         saturated=bool(int(row.get("saturated") or 0)),
         suspect=bool(int(row.get("suspect") or 0)),
+        gain_known=row.get("gain_known") != "0",  # absent in a file from before S90
         formal_mag_err=_opt_float(row.get("formal_mag_err")) or mag_err,
         sigma_syst=_opt_float(row.get("sigma_syst")),
         relative_flux=_opt_float(row.get("relative_flux")),
@@ -313,7 +319,8 @@ def write_aavso(
     which flag they carry. A flagged check point never provides KMAG. An undated
     point (``jd_utc`` not finite, or before :data:`MIN_AAVSO_JD`) is always left
     out (S60). ``software`` defaults to ``argos.SOFTWARE_ID``, the name and
-    version the format asks for (S64).
+    version the format asks for (S64). MERR is ``na`` where the camera's e-/ADU was
+    not known (S90).
     """
     if software is None:
         from argos import SOFTWARE_ID
@@ -372,10 +379,11 @@ def write_aavso(
                     continue
                 notes = " ".join(flags) or "na"
                 amass = "na" if p.airmass is None else f"{p.airmass:.3f}"
+                merr = f"{p.mag_err:.4f}" if p.gain_known else "na"
                 kmag = kmags.get(p.jd_utc)
                 check_fields = "na,na" if kmag is None else f"{kname},{kmag:.4f}"
                 f.write(
-                    f"{name},{p.jd_utc:.6f},{p.mag:.4f},{p.mag_err:.4f},{filt},NO,STD,"
+                    f"{name},{p.jd_utc:.6f},{p.mag:.4f},{merr},{filt},NO,STD,"
                     f"ENSEMBLE,na,{check_fields},{amass},na,{chart_field},{notes}\n"
                 )
                 rows += 1

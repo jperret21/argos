@@ -176,6 +176,11 @@ class Frame:
     #: S83: a camera frame's gain setting: its e-/ADU (the Camera form's when None).
     gain: int | None = None
 
+    @property
+    def profile(self) -> Any:
+        """The telescope an opened frame names (S90); None: the active one."""
+        return (self.scintillation or {}).get("profile")
+
 
 #: S50: a camera frame's solution more than this fraction from the session's first
 #: good solve is refused (release ``astrometry_controller.SCALE_TOLERANCE``). The
@@ -196,6 +201,7 @@ class Pilot:
     raw: np.ndarray
     seq: int
     egain: float | None = None  # the frame's own e-/ADU (S41)
+    profile: Any = None  # the telescope it names (S90)
 
 
 def _origin_family(origin: str) -> str:
@@ -235,6 +241,7 @@ class FieldService:
         self._ref_raw: np.ndarray | None = None
         self._ref_seq: int | None = None
         self._ref_egain: float | None = None
+        self._ref_profile: Any = None  # the telescope it names (S90)
         self._detected: list[tuple[float, float]] = []
         self._detected_anchors: list[tuple[float, float, float]] = []
         #: The state a cancelled or discarded attempt returns to.
@@ -547,7 +554,14 @@ class FieldService:
                 return None
             if green_shape(frame.raw) != self._green_shape:
                 return None
-            return Pilot(self._tracked_wcs(), self._green_shape, frame.raw, frame.seq, frame.egain)
+            return Pilot(
+                self._tracked_wcs(),
+                self._green_shape,
+                frame.raw,
+                frame.seq,
+                frame.egain,
+                frame.profile,
+            )
 
     def project_reference(self, ra_deg: float, dec_deg: float) -> tuple[float, float] | None:
         """A sky position in reference frame px, or None (unsolved / off frame)."""
@@ -943,7 +957,7 @@ class FieldService:
             self._resolve_due_flag = False  # S48: this attempt is the re-solve
             reticle = self._reticle_target()
         settings = build_solve_settings(
-            self._hub.config.get, gs, live=(mode == "auto"), mount_radec=hint
+            self._hub.config.get, gs, live=(mode == "auto"), mount_radec=hint, profile=frame.profile
         )
         if hint_source == "mount":
             text = f" (hint RA {hint[0]:.3f}h Dec {hint[1]:+.2f}°)"
@@ -1107,6 +1121,7 @@ class FieldService:
             self._ref_raw = frame.raw
             self._ref_seq = frame.seq
             self._ref_egain = frame.egain
+            self._ref_profile = frame.profile
             self._detected = detected
             self._detected_anchors = anchors_detected
             self._ref_stars = ref_stars
@@ -1291,6 +1306,7 @@ class FieldService:
         self._ref_raw = None
         self._ref_seq = None
         self._ref_egain = None
+        self._ref_profile = None
         self._detected = []
         self._detected_anchors = []
         self._ref_stars = []
@@ -1529,7 +1545,7 @@ class FieldService:
                 result=self._catalog_result or fc.CatalogResult(),
                 point_identities=list(self._point_identities),
             )
-            ref = (self._ref_raw, self._ref_seq, self._ref_egain)
+            ref = (self._ref_raw, self._ref_seq, self._ref_egain, self._ref_profile)
             cached = self._quality_cache
         cfg = self._hub.config.get
         limit = float(cfg("catalog.display_mag_limit", 18.0) or 18.0)
@@ -1546,7 +1562,7 @@ class FieldService:
         ):
             return
         if measure:
-            quality = self._candidate_quality(ctx, ref[0], ref[1], ref[2])
+            quality = self._candidate_quality(ctx, *ref)
             with self._hub._lock:
                 if generation != self._generation:
                     return
@@ -1613,12 +1629,16 @@ class FieldService:
             return round(float(mags["B"]) - float(mags["V"]), 4)
         return None
 
-    def _candidate_quality(self, ctx, raw, seq, egain: float | None = None) -> dict[str, Any]:
+    def _candidate_quality(
+        self, ctx, raw, seq, egain: float | None = None, profile: Any = None
+    ) -> dict[str, Any]:
         """Peak, SNR and saturation of every VSP star on the solved frame (pilot rule).
 
         An opened frame's own e-/ADU (``egain``, S41) before the live chain.
         """
-        params = self._hub.targets.params(egain if egain is not None else self._hub.targets.egain())
+        params = self._hub.targets.params(
+            egain if egain is not None else self._hub.targets.egain(), profile
+        )
         fwhm = self._hub.targets.geometry()["fwhm_px"]
         r_ap = params.aperture_px(fwhm)
         r_in = max(params.annulus_in_px, r_ap + 1.0)

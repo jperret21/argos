@@ -239,10 +239,11 @@ class TargetService:
             return float(value)
         return sensor_models.lookup_egain(hardware.profile().sensor, gain)
 
-    def params(self, egain: float | None = None) -> PhotometryParams:
+    def params(self, egain: float | None = None, profile: Any = None) -> PhotometryParams:
+        """``profile``: the telescope an opened frame names (S90); None: the active one."""
         return PhotometryParams.from_config(
             self._hub.config.get, egain=egain if egain is not None else 1.0
-        )
+        ).with_frame(profile=profile)
 
     def _series_fwhm(self) -> float | None:
         """The live series FWHM (``_phot_fwhm``), else the newest frame's (Qt
@@ -777,7 +778,9 @@ class TargetService:
         """
         if egain is None:
             egain = getattr(pilot, "egain", None)
-        params = self.params(egain if egain is not None else self.egain())
+        params = self.params(
+            egain if egain is not None else self.egain(), getattr(pilot, "profile", None)
+        )
         fwhm = self._series_fwhm() or DEFAULT_FWHM  # 1445
         r_ap = params.aperture_px(fwhm)
         r_in = max(params.annulus_in_px, r_ap + 1.0)
