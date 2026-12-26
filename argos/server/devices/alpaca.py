@@ -358,19 +358,21 @@ class AlpacaMount:
         if parked:
             raise MountParked(f"Mount is parked — unpark before {action}")
 
-    def _refuse_if_arm_closed(self) -> None:
+    def arm_closed(self) -> bool:
         """A Seestar with its arm closed says AtPark False but AtHome True, and its driver
         takes a move all the same (S30 Pro, Alpaca 1.3.1, 2026-12-26; AtHome is False once
         the arm is open). Other mounts may start from home; an unreadable AtHome blocks nothing.
         """
         if "seestar" not in str(self.name).lower():
-            return
+            return False
         try:
-            closed = getattr(self._scope, "_scope").AtHome is True
+            return getattr(self._scope, "_scope").AtHome is True
         except Exception as exc:
             logger.debug("AtHome not read: %s", exc)
-            return
-        if closed:
+            return False
+
+    def _refuse_if_arm_closed(self) -> None:
+        if self.arm_closed():
             raise MountParked(
                 "The Seestar's arm is closed — open it in the Seestar app, "
                 "close the app, then try again"
