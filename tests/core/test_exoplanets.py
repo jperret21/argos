@@ -160,3 +160,19 @@ def test_transit_sequence_rejects_cadence_shorter_than_exposure(
             gain=80,
             filter_name="IR",
         )
+
+
+@pytest.mark.parametrize("label, doubt", [("BJD-TDB", None), ("BJD_TDB", None), ("BJD", 69.0)])
+def test_a_bjd_epoch_without_its_time_scale_is_usable_with_its_doubt_s92(label, doubt) -> None:
+    """S92: the archive labels most bright hosts "BJD" (WASP-33 b): refused before."""
+    target = exoplanets._from_row(dict(_ROW, pl_tranmid_systemref=label), "x")
+    assert target.epoch_doubt_s == doubt and target.epoch_system == label
+    window = predict_next_transit(target, target.epoch_bjd_tdb + 0.1)
+    plan = make_transit_sequence(target, window, exposure_s=10.0, gain=80, filter_name="IR")
+    assert plan.metadata["epoch_system"] == label
+
+
+@pytest.mark.parametrize("label", ["HJD", "JD", "HJD-UTC", "HJD-TDB", "BJD-UTC", "BJD-TT", None])
+def test_another_time_system_is_still_refused_s92(label) -> None:
+    with pytest.raises(ExoplanetLookupError, match="not BJD_TDB"):
+        exoplanets._from_row(dict(_ROW, pl_tranmid_systemref=label), "x")

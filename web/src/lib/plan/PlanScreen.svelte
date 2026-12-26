@@ -42,7 +42,7 @@
   import RunTransport from '../run/RunTransport.svelte';
   import LogDrawer from '../shell/LogDrawer.svelte';
   import IssueList from './IssueList.svelte';
-  import { frameWord, indexIssues, issueText, LOCKED_REASON, planBlock, rowProgress, type StepCommand, timeTitle, utcHm } from './model';
+  import { estimateTitle, frameWord, indexIssues, issueText, LOCKED_REASON, planBlock, rowProgress, type StepCommand, timeTitle, utcHm } from './model';
   import PresetsPopover from './PresetsPopover.svelte';
   import RunOptionsCard from './RunOptionsCard.svelte';
   import SavePresetPopover from './SavePresetPopover.svelte';
@@ -151,11 +151,12 @@
       steps: `${steps.length} step${steps.length === 1 ? '' : 's'}${enabled !== steps.length ? ` (${enabled} on)` : ''}`,
       frames: `${d.total_frames} ${frameWord(d.total_frames)}`,
       estimate: `≈ ${duration(d.estimate_s)}`,
+      estimateTitle: estimateTitle(d),
       // Dated when not today (UTC): a start 3 days away never reads as tonight's.
       start: scheduled ? `${dayTime(Date.parse(d.start_utc!) / 1000, now)} UTC` : null,
       startTitle: scheduled ? timeTitle(d.start_utc) : '',
       end: d.end_utc && d.total_frames ? `${scheduled ? dayTime(Date.parse(d.end_utc) / 1000, now) : utcHm(d.end_utc)} UTC` : null,
-      endTitle: d.end_utc ? `${timeTitle(d.end_utc)} · a floor: filter moves and autofocus are not counted` : '',
+      endTitle: d.stop_at_utc && d.stop_at_utc === d.end_utc ? `${timeTitle(d.end_utc)} · the run stops here, whatever frames are left` : d.end_utc ? `${timeTitle(d.end_utc)} · a floor: filter moves and autofocus are not counted` : '',
     };
   });
 
@@ -512,7 +513,7 @@
       }}
     />
     <span class="grow"></span>
-    <ReadinessChip bind:open={preflightOpen} running={engaged ? stateChip(seq).label : false} items={run.preflight?.checks ?? null} error={run.preflightError} onrefresh={() => void run.loadPreflight(app.client)} draftStart={plan?.start_at_utc ? { t: Date.parse(plan.start_at_utc) / 1000, now } : null} />
+    <ReadinessChip bind:open={preflightOpen} running={engaged ? stateChip(seq).label : false} items={run.preflight?.checks ?? null} error={run.preflightError} onrefresh={() => void run.loadPreflight(app.client)} onacceptprofile={() => void run.acceptProfile(app.client)} draftStart={plan?.start_at_utc ? { t: Date.parse(plan.start_at_utc) / 1000, now } : null} />
     <RunTransport
       {seq}
       {now}
@@ -548,7 +549,7 @@
           <span class="title"><Icon name="nav-sequencer" size={16} /><span class="caps">Steps</span></span>
           {#if totals}
             <span class="totals num" aria-live="polite">
-              <span>{totals.steps}</span><span class="dot">·</span><span>{totals.frames}</span><span class="dot">·</span><span use:tooltip={{ text: 'Estimate from the server: exposure + interval + 3 s per frame, or the cadence; filter moves and autofocus not counted', placement: 'bottom' }}>{totals.estimate}</span>
+              <span>{totals.steps}</span><span class="dot">·</span><span>{totals.frames}</span><span class="dot">·</span><span use:tooltip={{ text: totals.estimateTitle, placement: 'bottom' }}>{totals.estimate}</span>
               {#if totals.start}<span class="dot">·</span><span use:tooltip={{ text: totals.startTitle, placement: 'bottom' }}>starts {totals.start}</span>{/if}
               {#if totals.end && !engaged}<span class="dot">·</span><span use:tooltip={{ text: totals.endTitle, placement: 'bottom' }}>ends ≈ {totals.end}</span>{/if}
               {#if store.pending}<span class="muted"> · saving…</span>{/if}

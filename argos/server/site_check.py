@@ -297,6 +297,20 @@ class SiteCheck:
             self._record = _unknown("no_mount")
         self._announce()
 
+    def driver_site_read(
+        self, generation: int, driver_site: tuple[float, float, float | None] | None
+    ) -> None:
+        """S98: the driver's site at each poll; one it did not have at connect time is
+        compared on the next reading that is not a slew."""
+        with self._lock:
+            if driver_site is None or generation != self._generation:
+                return
+            if self._driver_site is not None:
+                return
+            self._driver_site = driver_site
+            if self._pending is None:
+                self._pending = "site_change"
+
     def site_changed(self) -> None:
         """``site.*`` changed: check again on the next reading that is not a slew."""
         with self._lock:

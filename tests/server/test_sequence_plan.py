@@ -101,6 +101,8 @@ def plan_client(make_client, tmp_path):
     assert answer.status_code == 200, answer.text
     hub = client.app.state.hub
     hub.plan.clock = lambda: NOW
+    # The core's 3 s, as the Qt editor counts; S96 is in test_frame_time.py.
+    hub.frame_time.overhead = lambda: (None, "default")
     client.hub = hub  # type: ignore[attr-defined]
     client.tmp = tmp_path  # type: ignore[attr-defined]
     return client
@@ -828,3 +830,22 @@ def test_the_two_filter_warning_is_the_qt_editors_s49():
             ]
         )
         assert sp.light_filters_warning(plan_to_dict(plan)) == core(plan), steps
+
+
+def test_the_stop_time_bounds_the_end_and_says_what_does_not_fit_s92():
+    now = datetime(2026, 11, 21, 19, 0, tzinfo=timezone.utc)
+
+    def look(count, stop):
+        step = {**sp.default_plan(["IR"])["steps"][0], "count": count, "cadence_s": 20.0}
+        plan = {**sp.default_plan(["IR"], "X"), "steps": [step], "metadata": {"stop_at_utc": stop}}
+        return sp.derived_values(plan, now), [i["code"] for i in sp._stop_issues(plan, now)]
+
+    derived, codes = look(360, "2026-11-21T20:00:00Z")  # 2 h of frames, 1 h of window
+    assert derived["end_utc"] == derived["stop_at_utc"] and codes == []
+    assert sp.parse_utc(derived["end_utc"]) == now + timedelta(hours=1)
+    derived, codes = look(90, "2026-11-21T20:00:00Z")  # half an hour of frames
+    assert sp.parse_utc(derived["end_utc"]) == now + timedelta(minutes=30)
+    assert codes == ["ends_before_stop"]
+    derived, codes = look(90, "2026-11-20T20:00:00Z")  # last night's window
+    assert derived["stop_at_utc"] is None and codes == ["stop_in_past"]
+    assert look(90, "soon")[1] == [] and look(90, 12)[1] == []

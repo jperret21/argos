@@ -47,10 +47,12 @@ noise is what decides whether the binning helps.
    once and caches the successful result locally. The card shows the host
    star, the period, the duration, the depth and the published
    transit-midpoint reference.
-4. Confirm that the reported epoch is **BJD_TDB** and verify the ephemeris
-   close to the observing night. ARGOS refuses an epoch whose time standard is
-   not explicitly BJD_TDB rather than applying an implicit conversion: a silent
-   HJD-to-BJD confusion is worth seconds of timing error
+4. Check the reported epoch and verify the ephemeris close to the observing
+   night. The archive labels many epochs **BJD** without the time scale. ARGOS
+   reads them as BJD_TDB and says so on the card: if the epoch is really in UTC,
+   the transit comes about 69 s later than shown. That is small beside the
+   baseline, but not for a transit-timing study. HJD, JD and BJD_UTC epochs are
+   refused rather than converted silently
    ([Eastman, Siverd & Gaudi 2010](https://doi.org/10.1086/655938)).
 5. ARGOS chooses the transit of the night you ask for, or the next observable
    one: it skips transits in daylight or below the site's minimum altitude. The
@@ -80,7 +82,9 @@ Choose the observing settings in the transit form of the Source card:
 **Prepare transit sequence** replaces the steps with the calculated number of
 Light frames covering the selected baseline and published duration (it asks
 first when that replaces unsaved steps), and sets the plan's **Start (UTC)** to
-the start of the coverage. Nothing moves until you press **Start sequence**;
+the start of the coverage. The run stops at the end of the coverage even if
+frames are left, because a real cadence slower than the planned one would
+otherwise make it last hours longer. Nothing moves until you press **Start sequence**;
 ARGOS then waits for that time, and accepts a start up to 24 h ahead. Review
 the event, target altitude, focus, framing and exposure level before pressing
 it.
@@ -114,7 +118,7 @@ a real baseline on each side. Measure depth from the exported, un-normalised
 
 With its first frame, the run stores `observation.json` beside `session.json`
 and the raw FITS. For a transit it keeps the planet and host names, the archive
-source, the period, the BJD_TDB epoch, the predicted contact and coverage
+source, the period, the epoch and the time system the archive gives it, the predicted contact and coverage
 times, the duration and the published depth. It is a post-processing hand-off
 record, not a measurement.
 

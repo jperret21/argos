@@ -178,3 +178,16 @@ def test_an_opened_frame_keeps_an_egain_its_table_wrote_s73(tmp_path):
         qt = frame_egain(hdul[0].header)  # what the Qt engine reads
     assert frame_egain(opened.gain_header) == qt
     assert opened.gain_header.comments["EGAIN"] == "[e-/ADU] electron gain (egain_table)"
+
+
+def test_the_green_of_an_rggb_frame_is_green(tmp_path):
+    """Another camera's RGGB file was measured on (R+B)/2."""
+    from argos.core.imaging.green import green_plane
+    from argos.server.fits_source import load_raw_fits_frame
+    from argos.server.rerun import BatchRun
+
+    data = np.tile(np.array([[100, 200], [200, 300]], dtype=np.uint16), (4, 5))
+    path = _write(tmp_path / "rggb.fit", data, BAYERPAT="RGGB")
+    opened = load_raw_fits_frame(path)
+    assert opened.bayer == "GRBG" and np.all(green_plane(opened.pixels) == 200)
+    assert np.all(green_plane(BatchRun._read_frame(path)[0]) == 200)

@@ -21,6 +21,7 @@ from argos.core.catalog.targets import TargetSet, TargetStar
 from argos.core.imaging.sky_geometry import compute_airmass, horizontal_at
 from argos.core.photometry.airmass import airmass_at, julian_date
 from argos.server import rerun as rerun_module
+from tests.server.conftest import science_client
 
 pytestmark = pytest.mark.skipif(
     not hasattr(core_targets, "crowded_stars"),
@@ -162,10 +163,11 @@ def test_a_short_re_run_at_a_wrong_site_keeps_the_header_airmass_s78(tmp_path):
         assert (tmp_path / "server" / path.name).read_bytes() == path.read_bytes()
 
 
-def test_the_target_record_names_a_crowded_comparison_s79(client):
+def test_the_target_record_names_a_crowded_comparison_s79(make_client, tmp_path):
     """S79: XX Cyg 2026-09-07 040723Z paired 000-BJV-173 with 000-BJV-169, 1.47 mag
     brighter and 6.8 green px away, and nothing said so. The targets record names it
     (``crowding``, and the star's ``crowded``), as Qt's Comparison stars tab does."""
+    client = science_client(make_client, tmp_path)  # never the observer's own ~/Argos
     hub = client.app.state.hub
     tset, path = hub.targets._current()
     TargetSet(
@@ -206,10 +208,11 @@ def test_the_target_record_names_a_crowded_comparison_s79(client):
     assert len(warned) == 1 and "000-BJV-173" in warned[0]
 
 
-def test_a_gaia_answer_gives_the_set_its_proper_motions_s77(client):
+def test_a_gaia_answer_gives_the_set_its_proper_motions_s77(make_client, tmp_path):
     """S77: the field catalogue's Gaia DR3 answer gives the set's VSX/VSP stars their
     proper motion (``TargetService.backfill_proper_motions``, as Qt's ``_on_catalog``):
     saved in the object's set and on the wire."""
+    client = science_client(make_client, tmp_path)  # never the observer's own ~/Argos
     hub = client.app.state.hub
     tset, path = hub.targets._current()
     TargetSet(

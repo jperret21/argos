@@ -32,8 +32,8 @@ class GainMeasurement:
         gain: The gain setting the frames were taken at.
         e_per_adu: Electrons per 16-bit ADU of one raw pixel.
         e_per_adu_err: Its 1-sigma uncertainty.
-        read_noise_e: Read noise (e- RMS of one raw pixel) at ``black_level_adu``,
-            the ADC quantisation included: the intercept of the same fit.
+        read_noise_e: Read noise (e- RMS of one raw pixel) at ``black_level_adu``:
+            the two are measured together and change together (S87).
         method: Where the value comes from, short enough for a FITS comment.
     """
 
@@ -125,6 +125,12 @@ class TelescopeProfile:
     ap_host: str = "10.0.0.1"
 
     # -- derived ---------------------------------------------------------
+
+    @property
+    def calibration_name(self) -> str:
+        """What the observer's photon-transfer file is named after: the sensor, else the
+        profile when the sensor is not known (``camera_calibration_s50pro.json``)."""
+        return self.sensor or self.key
 
     @property
     def focal_ratio(self) -> float:

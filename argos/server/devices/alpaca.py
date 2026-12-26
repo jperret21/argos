@@ -43,6 +43,11 @@ logger = logging.getLogger(__name__)
 #: Telemetry period for a real mount. Each poll is ~8 Alpaca GETs; the Qt app
 #: polls every 2 s (``POLL_INTERVAL_MS``) and the Seestar copes with that.
 ALPACA_MOUNT_POLL_S = 2.0
+#: The mount mode is read again this often: it is switched in the Seestar app, and it
+#: decides whether the star tracker allows a rotation.
+_ALIGNMENT_READ_S = 30.0
+#: Seconds between two reads of a driver site that answered 0/0 (S98).
+_SITE_READ_S = 30.0
 #: Extra wait after the exposure time before giving up on ImageReady.
 _READY_GRACE_S = 20.0
 _READY_POLL_S = 0.1
@@ -73,17 +78,26 @@ class AlpacaCamera:
             width=int(self._cam.width), height=int(self._cam.height), bitpix=16, bayer=self._bayer
         )
 
+    def profile_conflicts(self) -> tuple[str, ...]:
+        """What this camera contradicts in the active telescope profile."""
+        return detect.mismatches(
+            hardware.profile(),
+            camera_name=self.name,
+            width=getattr(self._cam, "width", None),
+            height=getattr(self._cam, "height", None),
+        )
+
     def connect_report(self) -> ConnectReport:
         """The Qt connect messages (``device_session.py:368-415``), as data.
 
-        Profile mismatches are advisory: the profile is never switched here
-        (``detect.py`` module docstring); the observer decides.
+        The profile is never switched here (``detect.py`` module docstring): the observer
+        decides. A run is refused until they do (:meth:`profile_conflicts`).
         """
         report: ConnectReport = []
         scope = hardware.profile()
         width = getattr(self._cam, "width", None)
         height = getattr(self._cam, "height", None)
-        for note in detect.mismatches(scope, camera_name=self.name, width=width, height=height):
+        for note in self.profile_conflicts():
             report.append(("warning", f"Profile mismatch — {note}"))
         better = detect.suggest(camera_name=self.name, width=width, height=height)
         if better is not None and better.key != scope.key:
@@ -230,6 +244,8 @@ class AlpacaMount:
     """Implements :class:`~argos.server.devices.base.MountDevice`."""
 
     poll_interval_s = ALPACA_MOUNT_POLL_S
+    #: When to ask again for a site that was 0/0, or None: known, or not given at all.
+    _site_retry_at: float | None = None
 
     def __init__(self, host: str, port: int) -> None:
         self._scope = Telescope(host, port)
@@ -238,12 +254,13 @@ class AlpacaMount:
         except AlpacaError as exc:
             raise DeviceError(f"Mount: {exc}") from exc
         #: The driver's own site ``(lat, lon, elev|None)``, or ``None`` when it
-        #: does not expose one; read once here, at connect time, on the
-        #: connecting thread (the site check compares it, wave 2).
+        #: does not expose one; read here, at connect time, on the connecting
+        #: thread (the site check compares it, wave 2), and again by the poll
+        #: while it is 0/0 (S98: a Seestar says 0/0 until its arm has opened).
         self.driver_site = self._read_driver_site()
         #: AlignmentMode at connect (telescope.py:266-271), as the API names it.
-        mode = getattr(self._scope, "alignment_mode", None)
-        self.alignment = _ALIGNMENTS.get(mode) if isinstance(mode, str) else None
+        self.alignment = _alignment(getattr(self._scope, "alignment_mode", None))
+        self._alignment_read_at = time.monotonic()
         clock = getattr(self._scope, "clock_error_seconds", None)
         self.clock_error_s = float(clock) if isinstance(clock, (int, float)) else None
 
@@ -253,7 +270,9 @@ class AlpacaMount:
         ``Telescope.connect`` reads them only for a topocentric driver and keeps
         them private (``_site``); otherwise they are read here, once, from the
         alpyca device. Several Seestar firmwares do not expose them: ``None``.
+        So is exactly 0/0, what a driver answers when its site was never set.
         """
+        self._site_retry_at = None
         site = getattr(self._scope, "_site", None)
         if site is not None:
             try:
@@ -270,6 +289,10 @@ class AlpacaMount:
             logger.info("Mount site unavailable: %s", exc)
             return None
         if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
+            return None
+        if latitude == 0.0 and longitude == 0.0:
+            logger.debug("Mount site 0/0: not set in the driver, not compared with Settings")
+            self._site_retry_at = time.monotonic() + _SITE_READ_S
             return None
         try:
             elevation: float | None = float(device.SiteElevation)
@@ -311,6 +334,8 @@ class AlpacaMount:
             parked = self._scope.is_parked()
         except AlpacaError as exc:
             raise DeviceError(str(exc)) from exc
+        if self._site_retry_at is not None and time.monotonic() >= self._site_retry_at:
+            self.driver_site = self._read_driver_site()
         pier = {"EAST": "east", "WEST": "west"}.get(self._scope.side_of_pier() or "")
         if parked:
             state = "parked"
@@ -328,7 +353,16 @@ class AlpacaMount:
             az_deg=pos.azimuth,
             tracking=pos.tracking,
             pier_side=pier,
+            alignment=self._read_alignment(),
         )
+
+    def _read_alignment(self) -> str | None:
+        reader = getattr(self._scope, "read_alignment_mode", None)
+        now = time.monotonic()
+        if reader is not None and now - self._alignment_read_at >= _ALIGNMENT_READ_S:
+            self._alignment_read_at = now
+            self.alignment = _alignment(reader())
+        return self.alignment
 
     def _call(self, fn: Callable[..., object], *args: object) -> None:
         try:
@@ -346,8 +380,27 @@ class AlpacaMount:
         if parked:
             raise MountParked(f"Mount is parked — unpark before {action}")
 
+    def _refuse_if_arm_closed(self) -> None:
+        """A Seestar with its arm closed says AtPark False but AtHome True, and its driver
+        takes a move all the same (S30 Pro, Alpaca 1.3.1, 2026-12-26; AtHome is False once
+        the arm is open). Other mounts may start from home; an unreadable AtHome blocks nothing.
+        """
+        if "seestar" not in str(self.name).lower():
+            return
+        try:
+            closed = getattr(self._scope, "_scope").AtHome is True
+        except Exception as exc:
+            logger.debug("AtHome not read: %s", exc)
+            return
+        if closed:
+            raise MountParked(
+                "The Seestar's arm is closed — open it in the Seestar app, "
+                "close the app, then try again"
+            )
+
     def goto(self, ra_hours: float, dec_deg: float) -> None:
         self._refuse_if_parked("slewing")
+        self._refuse_if_arm_closed()
         self._call(self._scope.slew_to, ra_hours, dec_deg)  # enables tracking first
 
     def sync(self, ra_hours: float, dec_deg: float) -> None:
@@ -375,6 +428,8 @@ class AlpacaMount:
     # -- wave 3: jog and tracking rate (telescope.py:564-634) ----------------
 
     def move_axis(self, axis: int, rate_deg_s: float) -> None:
+        if rate_deg_s:  # a stop is always sent
+            self._refuse_if_arm_closed()
         self._call(self._scope.move_axis, int(axis), float(rate_deg_s))
 
     def tracking_rates(self) -> list[str]:
@@ -411,6 +466,10 @@ class AlpacaMount:
 _DRIVE_RATES = {0: "sidereal", 1: "lunar", 2: "solar", 3: "king"}
 #: Telescope.alignment_mode → MountState.alignment.
 _ALIGNMENTS = {"Alt-Az": "altaz", "EQ": "eq", "EQ (GEM)": "eq_gem"}
+
+
+def _alignment(mode: object) -> str | None:
+    return _ALIGNMENTS.get(mode) if isinstance(mode, str) else None
 
 
 class AlpacaFilterWheel:

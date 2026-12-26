@@ -443,3 +443,18 @@ def test_the_vote_finds_a_jump_beyond_the_windows():
     assert matches >= 30
     assert (transform.tx, transform.ty) == pytest.approx((37.5, -21.25), abs=0.05)
     assert vote_transform(ref[:3], cur[:3], RigidTransform.identity(0, 0)) is None
+
+
+def test_a_missing_star_database_says_what_to_install(tmp_path):
+    """ASTAP without a star database: its own error does not say what to do."""
+    script = tmp_path / "astap_cli"
+    script.write_text(
+        "#!/bin/sh\n"
+        'printf "PLTSOLVD=F\\nERROR=Error reading star database.\\n" > "${2%.fits}.ini"\n'
+    )
+    script.chmod(0o755)
+    settings = SolveSettings(astap_path=str(script), database_dir=str(tmp_path))
+    result = solve_green(np.zeros((300, 300), np.uint16), settings, threading.Event())
+    assert not result.solved
+    assert "no star database" in result.message
+    assert "Settings › Plate solving" in result.message

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanDoc, PlanIssue, PlanStep, SequencePlan } from '../api/plan';
 import {
+  estimateTitle,
   addStep,
   duplicateStep,
   indexIssues,
@@ -51,7 +52,7 @@ const plan = (steps: PlanStep[], over: Partial<SequencePlan> = {}): SequencePlan
 
 const doc = (steps: PlanStep[], issues: PlanIssue[] = []): PlanDoc => ({
   plan: plan(steps),
-  derived: { total_frames: 0, estimate_s: 0, per_step_s: [], start_utc: null, end_utc: null },
+  derived: { total_frames: 0, estimate_s: 0, per_step_s: [], overhead_s: 3, overhead_source: 'default', start_utc: null, end_utc: null, stop_at_utc: null },
   issues,
   ready: !issues.some((i) => i.level === 'error'),
   locked: false,
@@ -234,5 +235,14 @@ describe('issue words', () => {
     expect(issueText(i(0, 'Step 2: x'))).toBe('Step 2: x');
     expect(issueText(i(null, 'Repeat 0 is outside 1-999.'))).toBe('Repeat 0 is outside 1-999.');
     expect(planBlock(doc([step(), step()], [i(1, 'Step 2: cadence 20 s is shorter than the 30 s exposure.')]))).toBe('fix step 2: cadence 20 s is shorter than the 30 s exposure.');
+  });
+});
+
+describe('estimate', () => {
+  it('says what a frame costs and where the figure comes from', () => {
+    const d = doc([]).derived;
+    expect(estimateTitle(d)).toContain('3 s per frame, assumed');
+    expect(estimateTitle({ ...d, overhead_s: 11.2, overhead_source: 'run' })).toContain('11.2 s per frame, measured on your last run');
+    expect(estimateTitle({ ...d, overhead_s: 11, overhead_source: 'profile' })).toContain('11 s per frame, seen on one telescope');
   });
 });

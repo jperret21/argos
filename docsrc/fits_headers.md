@@ -8,7 +8,7 @@ scaled by 16 (99.92 % of the raw values of three nights are multiples of 16:
 release notes S73), so the full scale is $4095 \times 16 = 65\,520$ ADU.
 
 ```{note}
-The writer knows **65 keywords**: 38 on every frame, and 27 written **only when
+The writer knows **69 keywords**: 38 on every frame, and 31 written **only when
 the acquisition supplied the value**. A frame taken with no site configured has
 no `SITELAT`; a frame taken without a solved target has no `TARGRA`. The tables
 below mark those *conditional*.
@@ -100,6 +100,7 @@ never rewrites the session (release notes S13; {doc}`differential_photometry` §
 | `MJD-AVG` | MJD of exposure midpoint (UTC) |
 | `EXPTIME` | [s] exposure time |
 | `EXPOSURE` | [s] exposure time (alias) |
+| `TREADY` | [s] from the start command to the camera's "image ready" *(conditional, since 0.5.1)* |
 
 The midpoint headers are the ones photometry uses: a saved frame opened or
 re-measured by ARGOS is timed by `DATE-AVG`, else by `DATE-OBS + EXPTIME/2`. One
@@ -108,6 +109,11 @@ exception: a frame written by ARGOS before 0.5.0 (`SOFTWARE` = `Argos` or
 frame of those versions has a `DATE-AVG` late by half the image download (+5.2 s
 median on 10 s subs over Wi-Fi; S36, S39). Other software reading those files
 should do the same.
+
+`TREADY` is longer than `EXPTIME` by the camera's own delay, about 1 s on an S30 Pro.
+Whether that delay comes before or after the exposure is not measured yet, so the true
+midpoint lies between `DATE-OBS + EXPTIME/2` and that plus `TREADY - EXPTIME`;
+`DATE-AVG` is the middle of that range.
 
 `DATE-OBS` is the computer's clock, read just before ARGOS tells the camera to
 start (S36). Its offset from UTC is not checked: keep the computer's clock
@@ -118,11 +124,11 @@ synchronised. `DATE-LOC` is the same instant in the computer's time zone.
 | Keyword | Meaning |
 |---|---|
 | `GAIN` | camera gain **setting**, the driver's dimensionless index, not a physical unit |
-| `EGAIN` | [e⁻/ADU] electron gain, with its source named in the comment |
+| `EGAIN` | [e⁻/ADU] electron gain, with its source named in the comment. Absent when it is not known (S50 Pro without a driver value or your own file) |
 | `GAIN_E` | [e⁻/ADU] electron gain (AAVSO alias) |
 | `EPERDN` | [e⁻/ADU] electron gain (alias) |
-| `RDNOISE` | [e⁻] read noise, measured with `EGAIN` (S30 Pro, or your photon-transfer file) or from the sensor reference; source in the comment |
-| `FULLWELL` | [e⁻] full-well capacity, from the sensor reference |
+| `RDNOISE` | [e⁻] read noise, measured with `EGAIN` (S30 Pro, or your photon-transfer file) or from the sensor reference; source in the comment. Absent when the sensor is not known (S50 Pro) |
+| `FULLWELL` | [e⁻] full-well capacity, from the sensor reference; absent when the sensor is not known (S50 Pro) |
 | `XBINNING`, `YBINNING` | binning factors — always 1 |
 | `CCD-TEMP` | [°C] sensor temperature *(conditional)* |
 | `OFFSET` | electronic offset / bias setting *(conditional)* |
@@ -164,13 +170,15 @@ curve by 2.6 mmag against the Siril reduction: S73). The full chain is in {doc}`
 | Keyword | Meaning |
 |---|---|
 | `TELESCOP` | telescope name, from the active profile |
-| `INSTRUME` | sensor name — `IMX585` for the S30 Pro |
+| `INSTRUME` | sensor name — `IMX585` for the S30 Pro; "ZWO Seestar S50 Pro camera" for the S50 Pro, whose sensor is not confirmed |
 | `APTDIA` | [mm] aperture diameter — 30.0 for the S30 Pro |
 | `FOCALLEN` | [mm] focal length — 160.0 for the S30 Pro |
 | `FOCRATIO` | focal ratio — f/5.3 for the S30 Pro |
 | `XPIXSZ`, `YPIXSZ` | [µm] unbinned pixel size — 2.9 |
 | `BAYERPAT` | Bayer pattern — `GRBG` |
 | `XBAYROFF`, `YBAYROFF` | Bayer offsets |
+| `FOCUSPOS` | [step] focuser position when the frame arrived; left out while the focuser moves *(conditional, since 0.5.1)* |
+| `FOCTEMP` | [°C] focuser temperature *(conditional, since 0.5.1)* |
 | `EQUINOX`, `RADESYS` | equinox and celestial reference system |
 
 ```{admonition} Frames written before 0.4.1
@@ -179,6 +187,10 @@ curve by 2.6 mmag against the Siril reduction: S73). The full chain is in {doc}`
 `FOCRATIO` was written as f/3.2 instead of f/5.3, and `APTDIA` was not written
 at all. Both are corrected in 0.4.1 — check any frame you already hold.
 ```
+
+`FOCUSPOS` and `FILTER` are what a flat must share with the lights it corrects: dust
+shadows and vignetting move with the focus. Frames written before 0.5.1 do not carry
+the focus, so a later flat cannot be matched to them with certainty.
 
 ## Target and pointing
 
@@ -191,6 +203,7 @@ at all. Both are corrected in 0.4.1 — check any frame you already hold.
 | `OBJCTRA`, `OBJCTDEC` | the same pointing in sexagesimal *(conditional)* |
 | `ALTITUDE`, `AZIMUTH` | [deg] telescope altitude and azimuth *(conditional)* |
 | `PIERSIDE` | side of pier *(conditional)* |
+| `MNTMODE` | mount mode: `ALTAZ` (the field rotates during a run), `EQ` or `EQ-GEM` *(conditional, since 0.5.1)* |
 
 Sexagesimal formats are `HH MM SS.ss` for `OBJCTRA` (two decimals) and
 `±DD MM SS.s` for `OBJCTDEC` (one decimal).
@@ -295,7 +308,7 @@ to tell a good hour from a bad one.
 :class: warning
 
 ARGOS writes no WCS. There is no `CRVAL`, no `CRPIX`, no `CD` matrix, no
-`CTYPE`, and no plate-scale keyword of any kind among the 65 keywords above.
+`CTYPE`, and no plate-scale keyword of any kind among the 69 keywords above.
 `RA`/`DEC` and `OBJCTRA`/`OBJCTDEC` record where the **mount** was pointing —
 they are not a solved position and cannot be used to convert pixels to
 coordinates.

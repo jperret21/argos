@@ -10,6 +10,7 @@ same RA/Dec was at altitude 13.8°, azimuth 45.9°, 88.5° apart. From Paris
 from __future__ import annotations
 
 import math
+import time
 import re
 import threading
 from datetime import datetime, timezone
@@ -541,6 +542,50 @@ def test_server_compares_the_driver_site(client, fixture_mount):
     assert record["driver_site"]["distance_km"] == pytest.approx(8950, rel=0.01)
 
 
+def test_a_site_given_after_the_arm_opens_is_read_and_compared_s98(client, monkeypatch):
+    """S98: a Seestar answers 0/0 while its arm is closed. The site was read at connect
+    only, so it was never compared for the rest of the connection."""
+
+    class Closed(FixtureTelescope):
+        device_site: tuple | None = (0.0, 0.0)
+        reads = 0
+
+        def __init__(self, host, port):
+            super().__init__(host, port)
+            self._site = None
+            self._scope = self
+
+        @property
+        def SiteLatitude(self):  # noqa: N802
+            Closed.reads += 1
+            return Closed.device_site[0]
+
+        @property
+        def SiteLongitude(self):  # noqa: N802
+            return Closed.device_site[1]
+
+        @property
+        def SiteElevation(self):  # noqa: N802
+            raise RuntimeError("not implemented")
+
+    monkeypatch.setattr(adapter, "Telescope", Closed)
+    monkeypatch.setattr(adapter, "_SITE_READ_S", 0.05)
+    monkeypatch.setattr(adapter.AlpacaMount, "poll_interval_s", 0.02)
+    _freeze(client)
+    client.patch("/api/config", json=BERKELEY, headers=AUTH)
+    _connect_alpaca_mount(client)
+    check = lambda: client.get("/api/site/check", headers=AUTH).json()  # noqa: E731
+    wait_for(lambda: check()["state"] != "unknown" and Closed.reads >= 3)
+    assert check()["driver_site"] is None  # still 0/0: no place
+    Closed.device_site = (48.8566, 2.3522)  # the arm opened
+    record = wait_for(lambda: (r := check())["driver_site"] is not None and r)
+    assert record["driver_site"]["latitude"] == 48.8566
+    assert record["driver_site"]["state"] == "mismatch"
+    reads = Closed.reads
+    time.sleep(0.2)
+    assert Closed.reads == reads  # known: not asked again
+
+
 def test_site_change_on_the_server_rechecks(client, fixture_mount):
     _freeze(client)
     client.app.state.hub.site_check.settle_s = 0.3  # the 2 s default, shortened
@@ -645,6 +690,10 @@ def test_alpaca_adapter_reads_the_driver_site(monkeypatch):
 
     monkeypatch.setattr(adapter, "Telescope", NonTopocentric)
     assert adapter.AlpacaMount("h", 1).driver_site == (48.85, 2.35, None)
+    NonTopocentric.device_site = (0.0, 0.0)  # never set in the driver: no place to compare
+    assert adapter.AlpacaMount("h", 1).driver_site is None
+    NonTopocentric.device_site = (0.0, 2.35)  # on the equator: a place
+    assert adapter.AlpacaMount("h", 1).driver_site == (0.0, 2.35, None)
     NonTopocentric.device_site = None
     assert adapter.AlpacaMount("h", 1).driver_site is None
     FixtureTelescope.site = (37.0, -122.0, 50.0)  # what Telescope.connect kept (topocentric)

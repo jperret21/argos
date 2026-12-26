@@ -161,16 +161,24 @@ def build_request(
 def run_request(r: CatalogRequest, api: Any = core_catalog) -> CatalogResult:
     """``CatalogWorker.run`` (``catalog_worker.py:90-172``); *api* holds the query functions."""
     try:
-        variables = api.vsx_cone_search(
-            r.ra_deg,
-            r.dec_deg,
-            r.radius_deg,
-            include_suspected=r.include_suspected,
-            mag_limit=r.mag_limit,
-            max_results=r.max_results,
-        )
-        comparisons: list = []
+        variables: list = []
         warnings: list[str] = []
+        no_variables: CatalogError | None = None
+        try:
+            variables = api.vsx_cone_search(
+                r.ra_deg,
+                r.dec_deg,
+                r.radius_deg,
+                include_suspected=r.include_suspected,
+                mag_limit=r.mag_limit,
+                max_results=r.max_results,
+            )
+        except CatalogError as exc:
+            # VSX and the comparison charts are two services: one down (504 on
+            # 2026-12-26) must not take the comparison stars away with it.
+            no_variables = exc
+            warnings.append(f"Variable stars (VSX) unavailable: {exc}")
+        comparisons: list = []
         source_warnings: list[str] = []
         if r.want_comparisons:
             try:
@@ -184,6 +192,8 @@ def run_request(r: CatalogRequest, api: Any = core_catalog) -> CatalogResult:
             except CatalogError as exc:
                 logger.warning("VSP fetch failed (keeping VSX result): %s", exc)
                 warnings.append(f"VSP comparison sequence unavailable: {exc}")
+        if no_variables is not None and not comparisons:
+            return CatalogResult(error=str(no_variables))
         field_stars: list = []
         if r.want_field_stars:
             try:

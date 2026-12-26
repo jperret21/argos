@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from argos.core.catalog.targets import ROLE_CHECK, ROLE_TARGET, comparison_chart_id
 from argos.core.photometry import lightcurve
+from argos.core.hardware.egain import GAIN_UNVERIFIED
 from argos.core.photometry.lightcurve import write_aavso, write_curves_csv
 from argos.server.errors import ApiError
 from argos.server.jobs import JobContext
@@ -307,6 +308,13 @@ def _counts(lc) -> dict[str, int]:
     return out
 
 
+def _is_row(p) -> bool:
+    """Whether ``write_aavso`` writes the point (the last case of :func:`_counts`)."""
+    if undated(p) or not (math.isfinite(p.mag) and math.isfinite(p.mag_err)):
+        return False
+    return not (p.saturated or p.suspect)
+
+
 #: The sessions backend's per-point flags from the run's flight recorder (A69): a target
 #: SNR below 3 (no detection, S35's rule) or a zero point > 1 mag off (S52).
 _RECORDER_FLAGS = ("low_snr", "zp_outlier")
@@ -421,10 +429,13 @@ class ExportService:
         data, sel, args, info, refusal = self._aavso_plan(body)
         targets = []
         total = {k: 0 for k in EXCLUDED_KEYS}
-        flagged_rows = unverified_rows = 0
+        flagged_rows = unverified_rows = error_unknown = error_unverified = 0
         flagged_points: list[dict[str, Any]] = []
         for c in sel.curves:
             counts = _counts(c.lc)
+            error_unverified += sum(
+                p.gain_status == GAIN_UNVERIFIED for p in c.lc.points if _is_row(p)
+            )
             flagged = recorder_flagged(c)
             unverified = recorder_flagged(c, _UNVERIFIED_FLAGS)
             flagged_rows += len(flagged)
@@ -467,6 +478,7 @@ class ExportService:
                 summary = write_report(path, sel, preview_args)
                 lines = path.read_text(encoding="utf-8").splitlines()
             data_lines = [ln for ln in lines if not ln.startswith("#")]
+            error_unknown = sum(ln.split(",")[3] == "na" for ln in data_lines)  # S90
             head = "\n".join(lines[: len(lines) - len(data_lines) + _HEAD_ROWS]) + "\n"
             for ln in data_lines:
                 fields = ln.split(",")
@@ -523,6 +535,31 @@ class ExportService:
                         " (S56): nothing verified the apertures. The rule is conservative:"
                         " re-run the photometry on this session first (S58), which verifies"
                         " each such frame with a plate solve and flags only those it cannot."
+                    ),
+                }
+            )
+        if error_unknown:
+            warnings.append(
+                {
+                    "code": "error_unknown",
+                    "count": error_unknown,
+                    "message": (
+                        f"{plural(error_unknown, 'row')} would be written with MERR na: the"
+                        " camera's e-/ADU was not known, so the error is not either. Give ARGOS"
+                        " your photon-transfer file (Settings), then re-run the photometry."
+                    ),
+                }
+            )
+        if error_unverified:
+            warnings.append(
+                {
+                    "code": "error_unverified",
+                    "count": error_unverified,
+                    "message": (
+                        f"{plural(error_unverified, 'row')} would be written with a MERR that"
+                        " may be wrong by a large factor: the camera's e-/ADU comes from its"
+                        " driver, a file or a reference curve, and was never measured for this"
+                        " telescope at this gain. Measure it before you submit."
                     ),
                 }
             )

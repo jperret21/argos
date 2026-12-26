@@ -42,6 +42,13 @@ class FrameRecord:
     sky_adu: float | None = None
     peak_adu: int | None = None
     eccentricity: float | None = None
+    #: What the plan asked for: the pause after the sub, or its start-to-start cadence.
+    interval_s: float | None = None
+    cadence_s: float | None = None
+    #: What the sub really took (s): start command to image ready, download, FITS write.
+    ready_s: float | None = None
+    download_s: float | None = None
+    save_s: float | None = None
 
 
 @dataclass
@@ -61,6 +68,12 @@ class SessionLog:
     started_utc: str = ""
     observer: str = ""
     frames: list[FrameRecord] = field(default_factory=list)
+    #: What the camera contradicts in the telescope profile, when the observer ran anyway.
+    profile_mismatch: str = ""
+    #: S94: the computer's clock minus true time, its source and when; None: not checked.
+    clock: dict | None = None
+    #: S96: the telescope profile's key, or "simulator": whose frame times these are.
+    telescope: str = ""
 
     def add(self, record: FrameRecord) -> None:
         """Append a frame record."""
@@ -91,6 +104,9 @@ class SessionLog:
             "software": self.software,
             "started_utc": self.started_utc,
             "observer": self.observer,
+            **({"profile_mismatch": self.profile_mismatch} if self.profile_mismatch else {}),
+            **({"clock": self.clock} if self.clock else {}),
+            **({"telescope": self.telescope} if self.telescope else {}),
             "summary": self.summary(),
             "frames": [asdict(f) for f in self.frames],
         }

@@ -132,6 +132,9 @@ def test_a_run_writes_the_qt_run_folder_and_reports_its_outcome(seq):
         "Light Frame",
         "Dark Frame",
     ] * 2
+    assert all(f["interval_s"] == 0.0 and f["cadence_s"] is None for f in session["frames"])
+    for f in session["frames"]:  # what each sub really took
+        assert f["ready_s"] >= 0.05 and f["download_s"] >= 0 and f["save_s"] > 0, f
     assert not (root / "observation.json").exists()  # no metadata, no file (as Qt)
     assert (root / "targets.json").exists() and (root / "photometry_selection.json").exists()
     with fits.open(root / "darks" / darks[0]) as hdul:
@@ -141,6 +144,9 @@ def test_a_run_writes_the_qt_run_folder_and_reports_its_outcome(seq):
         header = hdul[0].header
     assert header["FILTER"] == "IR" and header["OBJECT"] == "SYN Var"
     assert header["EXPTIME"] == 0.05 and header["GAIN"] == 80
+    assert 0.05 <= header["TREADY"] < 5.0
+    assert header["MNTMODE"] == "EQ-GEM"
+    assert header["FOCUSPOS"] == status(seq)["focuser"]["position"]
 
     after = status(seq)
     assert after["camera"]["owner"] == "idle" and after["sequence"]["active"] is False
@@ -283,6 +289,28 @@ def test_a_start_time_already_passed_starts_now(seq):
     past = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
     assert start(seq, start_at_utc=past)["state"] == "running"
     wait_state(seq, "idle")
+
+
+def test_a_run_stops_at_the_planned_end_at_any_cadence_s92(seq):
+    """S92: 13 s planned and 20 s real made a 3.8 h transit run last 6 h: only the count
+    ended it. The run now ends at the coverage end, complete, its end action done."""
+    end = datetime.now(timezone.utc) + timedelta(seconds=2.0)
+    put_plan(seq, steps=[light(count=500)], metadata={"stop_at_utc": end.isoformat()})
+    assert "Stops at" in checks(seq)["stop_at"]["message"]
+    start(seq)
+    done = wait_state(seq, "idle", timeout=20)
+    result = done["last_result"]
+    assert result["completed"] and 0 < result["frames_saved"] < 500, result
+    assert "the planned end" in result["message"]
+    assert datetime.fromisoformat(result["ended_utc"].replace("Z", "+00:00")) >= end
+
+
+def test_a_planned_end_already_passed_never_cuts_a_run_s92(seq):
+    past = (datetime.now(timezone.utc) - timedelta(hours=20)).isoformat()
+    put_plan(seq, steps=[light(count=2)], metadata={"stop_at_utc": past})
+    start(seq)
+    result = wait_state(seq, "idle")["last_result"]
+    assert result["frames_saved"] == 2 and result["message"] == "Sequence complete."
 
 
 # -- refusals, S7, no silent clamp ----------------------------------------------------
@@ -974,3 +1002,35 @@ def test_preflight_ids_are_unique_and_plan_notes_name_their_issue(seq):
     # Wave 6b: "ok" only when keep-awake works (test_night.py); in-process tests take no
     # OS assertion, so the row is a note; the lid stays out of software reach either way.
     assert by_id["sleep"]["level"] == "note" and "lid open" in by_id["sleep"]["message"]
+
+
+def test_a_run_on_the_wrong_telescope_profile_is_refused_until_accepted(seq):
+    """An S50 Pro on the S30 Pro profile: the plate scale, gain and FITS cards would be
+    another telescope's. Accepting holds for this connection and is recorded."""
+    hub = seq.app.state.hub
+    accept = lambda: seq.post("/api/profile/accept-mismatch", headers=AUTH)  # noqa: E731
+    put_plan(seq, steps=[light(count=1)])
+    assert checks(seq)["profile"]["level"] == "ok"
+    assert accept().status_code == 409  # nothing to accept
+
+    said = "the camera is 'Seestar S50 Pro', the profile is ZWO Seestar S30 Pro"
+    hub._camera.profile_conflicts = lambda: (said,)
+    assert checks(seq)["profile"]["level"] == "block"
+    refused = seq.post("/api/sequence/start", headers=AUTH)
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "preflight_blocked"
+    assert said in refused.json()["error"]["message"]
+
+    assert accept().json() == {"accepted": True, "message": said}
+    assert checks(seq)["profile"]["level"] == "note"
+    assert seq.post("/api/sequence/start", headers=AUTH).status_code == 200
+    ended = wait_for(
+        lambda: (r := seq.get("/api/sequence", headers=AUTH).json())["state"] == "idle"
+        and r["last_result"]
+        and r
+    )
+    session = json.loads((Path(ended["last_result"]["run_root"]) / "session.json").read_text())
+    assert session["profile_mismatch"] == said
+    # another camera handle (a reconnection) asks again
+    hub._profile_accepted_for = object()
+    assert checks(seq)["profile"]["level"] == "block"

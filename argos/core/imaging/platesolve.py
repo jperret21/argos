@@ -42,6 +42,8 @@ _ASTAP_PATHS = (
     "/usr/bin/astap",
     "/usr/bin/astap_cli",
     "/opt/astap/astap",
+    # Where ARGOS installs it (argos/server/astap_program.py): last, after the observer's own.
+    str(Path.home() / ".local" / "share" / "astap" / "astap_cli"),
 )
 
 #: Common star-database locations checked when the config gives none.

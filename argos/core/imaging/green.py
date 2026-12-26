@@ -45,3 +45,32 @@ def green_plane(raw: np.ndarray) -> np.ndarray:
     g1 = a[0::2, 0::2].astype(np.float32)
     g2 = a[1::2, 1::2].astype(np.float32)
     return (g1 + g2) * 0.5
+
+
+def on_green_diagonal(
+    raw: np.ndarray, bayer: object, x_offset: object = 0, y_offset: object = 0
+) -> tuple[np.ndarray, str | None]:
+    """A saved frame and its Bayer pattern, laid out so :func:`green_plane` reads green.
+
+    :func:`green_plane` averages the main diagonal of each tile: green for GRBG and
+    GBRG, red and blue for RGGB and BGGR. Those two lose their first column, which
+    makes them GRBG and GBRG with every pixel value untouched. A frame without a
+    known pattern (mono, or no ``BAYERPAT``) is returned as it is.
+    """
+    pattern = str(bayer or "").strip().upper()
+    if sorted(pattern) != ["B", "G", "G", "R"]:
+        return raw, pattern or None
+    if _odd(y_offset):
+        pattern = pattern[2:] + pattern[:2]
+    if _odd(x_offset):
+        pattern = pattern[1] + pattern[0] + pattern[3] + pattern[2]
+    if pattern[0] == "G":
+        return raw, pattern
+    return raw[:, 1:], pattern[1] + pattern[0] + pattern[3] + pattern[2]
+
+
+def _odd(offset: object) -> bool:
+    try:
+        return int(float(offset or 0)) % 2 == 1  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False

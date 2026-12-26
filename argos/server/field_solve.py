@@ -44,6 +44,13 @@ from argos.core.imaging.platesolve import (
 
 logger = logging.getLogger(__name__)
 
+#: What the observer reads when ASTAP runs but has no star database: its own words
+#: ("Error reading star database.") do not say what to do.
+NO_STAR_DATABASE = (
+    "ASTAP has no star database: download it in Settings › Plate solving "
+    "(or set its folder there)"
+)
+
 #: Poll period of a running ASTAP process (cancel latency).
 _POLL_S = 0.05
 
@@ -203,7 +210,8 @@ def solve_green(
     astap = find_astap(settings.astap_path)
     if astap is None:
         return SolveResult(
-            False, message="ASTAP not found — set its path in Settings › Plate solving"
+            False,
+            message="ASTAP not found — install it, or set its path, in Settings › Plate solving",
         )
     if green.ndim != 2:
         return SolveResult(False, message=f"expected a 2-D plane, got {green.shape}")
@@ -236,6 +244,8 @@ def solve_green(
             result = _run_astap(
                 astap, fits_path, replace(attempt, ra_hint_hours=None, dec_hint_deg=None), cancel
             )
+        if not result.solved and "star database" in result.message.lower():
+            result = replace(result, message=NO_STAR_DATABASE)
         return result
 
 

@@ -118,6 +118,7 @@ export const DEFAULT_ACTION: Record<string, { to: AttentionTarget; label: string
   autofocus_failed: { to: 'focus', label: 'Focus mode' },
   comps_low: { to: 'field', label: 'Field mode' },
   tracker_lost: { to: 'field', label: 'Field mode' },
+  field_drift: { to: 'field', label: 'Field mode' },
   altitude: { to: 'run', label: 'Run mode' },
   device_lost: { to: 'devices', label: 'Devices' },
 };

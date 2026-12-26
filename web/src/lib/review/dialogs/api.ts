@@ -177,8 +177,11 @@ export interface RerunResult {
   stars_off_centre: number;
   /** S69 (a): re-solves for rotation that failed (the apertures followed the tracker). */
   frames_rotation_unsolved: number;
+  frames_previous_solution: number;
   /** S69 (b): frames left without a target point (every comparison off-centre). */
   frames_no_target_point: number;
+  /** S89: stars measured at their catalogue position because Gaia did not answer. */
+  stars_no_proper_motion: number;
   /** S67: frames with no detection (their points suspect, out of the AAVSO export). */
   frames_no_detection: number;
   /** S66: frames whose airmass is their header AIRMASS; frames whose header says the Settings site is wrong. */
@@ -344,7 +347,9 @@ export function parseRerunResult(v: unknown): RerunResult | null {
     frames_rotation_solved: num(v.frames_rotation_solved),
     stars_off_centre: num(v.stars_off_centre),
     frames_rotation_unsolved: num(v.frames_rotation_unsolved),
+    frames_previous_solution: num(v.frames_previous_solution),
     frames_no_target_point: num(v.frames_no_target_point),
+    stars_no_proper_motion: num(v.stars_no_proper_motion),
     frames_no_detection: num(v.frames_no_detection),
     frames_header_airmass: num(v.frames_header_airmass),
     frames_site_wrong: num(v.frames_site_wrong),

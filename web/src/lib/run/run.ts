@@ -215,6 +215,7 @@ export function stopDialog(s: SequenceState): { title: string; message: string; 
 
 const CHECK_NAMES: Record<string, string> = {
   camera: 'Camera',
+  profile: 'Telescope profile',
   object: 'Object name',
   mount: 'Mount',
   site: 'Observing site',

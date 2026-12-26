@@ -25,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
+from argos.core.imaging.green import on_green_diagonal
 from argos.server.state import utc_iso
 
 FITS_SUFFIXES = frozenset({".fit", ".fits", ".fts"})
@@ -228,6 +229,8 @@ def load_raw_fits_frame(path: Path) -> OpenedFrame:
     except ValueError as exc:
         raise FitsReadError(str(exc)) from exc
 
+    pixels, bayer = on_green_diagonal(pixels, *bayer_cards(header))
+
     exposure = header.get("EXPTIME", header.get("EXPOSURE", 0.0))
     try:
         exposure_s = max(0.0, float(exposure))
@@ -235,14 +238,13 @@ def load_raw_fits_frame(path: Path) -> OpenedFrame:
         exposure_s = 0.0
     date_obs = header.get("DATE-OBS")
     mid = fits_exposure_mid(header)
-    bayer = header.get("BAYERPAT")
     return OpenedFrame(
         pixels=np.ascontiguousarray(pixels),
         exposure_s=exposure_s,
         timestamp=_timestamp(header, path),
         date_obs=str(date_obs).strip() if date_obs else None,
         epoch_utc=utc_iso(mid) if mid is not None else None,
-        bayer=str(bayer).strip() or None if bayer else None,
+        bayer=bayer,
         pointing=header_hint(header),
         epoch=mid,
         # S73: TELESCOP names the camera whose measured e-/ADU the frame takes; S74: its
@@ -250,6 +252,11 @@ def load_raw_fits_frame(path: Path) -> OpenedFrame:
         gain_header=_gain_header(header),
         filter_name=(str(header.get("FILTER")).strip() if header.get("FILTER") else None),
     )
+
+
+def bayer_cards(header) -> tuple[Any, Any, Any]:
+    """``BAYERPAT``, ``XBAYROFF`` and ``YBAYROFF``, for ``on_green_diagonal``."""
+    return header.get("BAYERPAT"), header.get("XBAYROFF", 0), header.get("YBAYROFF", 0)
 
 
 def _gain_header(header) -> Any:

@@ -92,9 +92,9 @@ Release packages are attached to the
   Linux desktop. Validate it on the actual field
   computer before relying on it for a session.
 
-ARGOS does not bundle ASTAP. Install [ASTAP](https://www.hnsky.org/astap.htm)
-and an appropriate star database separately, then set both in
-**Settings › Plate solving**.
+ARGOS does not bundle [ASTAP](https://www.hnsky.org/astap.htm). From 0.5.1,
+**Settings › Plate solving › Install ASTAP** downloads the program and a star
+database; with 0.5.0, install both separately, then set them there.
 
 ## Run from source
 
@@ -133,7 +133,9 @@ guide.
 
 ARGOS does not collect telemetry or upload data automatically. Network-backed
 catalogue and site lookups are initiated by the observer; local catalogue data
-and caches can be inspected in Settings.
+and caches can be inspected in Settings. One request is automatic: before a run,
+ARGOS asks an internet time server how far the computer's clock is off. It sends
+nothing about you or the run, and **Settings › Data & storage** turns it off.
 
 **Help › Create support bundle…** (also in **Settings › Privacy &
 diagnostics**) creates a ZIP only when requested. It contains redacted logs and

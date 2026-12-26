@@ -9,6 +9,7 @@ import {
   devicesSummary,
   disconnectRisk,
   EMPTY_DEVICE,
+  alpacaHint,
   firstRunChecklist,
   isReleaseAction,
   networkView,
@@ -193,7 +194,30 @@ describe('profile and site', () => {
       ['obscode', true],
       ['site', true],
       ['astap', false],
+      ['stardb', true], // ASTAP itself is what is missing: one thing at a time
     ]);
+  });
+
+  it('ASTAP without its star database is not done', () => {
+    const db = (astap: boolean, found: boolean | null) => firstRunChecklist({}, astap, found).find((i) => i.id === 'stardb')?.done;
+    expect(db(true, false)).toBe(false);
+    expect(db(true, true)).toBe(true);
+    expect(db(true, null)).toBe(true); // the server has not answered yet
+  });
+});
+
+describe('alpacaHint: Alpaca off on the Seestar looks like a wrong address', () => {
+  const s = { alpaca: true, linked: false, seestar: null, nothingFound: false };
+  it('says it before the first try, and warns when nothing answers', () => {
+    expect(alpacaHint(s)?.tone).toBe('info');
+    expect(alpacaHint({ ...s, seestar: false })?.tone).toBe('warning');
+    expect(alpacaHint({ ...s, nothingFound: true })?.tone).toBe('warning');
+    expect(alpacaHint({ ...s, seestar: false })?.text).toContain('Alpaca is on in the Seestar app');
+  });
+  it('is silent for the simulator, a telescope that answers and a linked one', () => {
+    expect(alpacaHint({ ...s, alpaca: false, seestar: false })).toBeNull();
+    expect(alpacaHint({ ...s, seestar: true })).toBeNull();
+    expect(alpacaHint({ ...s, linked: true, seestar: false })).toBeNull();
   });
 });
 

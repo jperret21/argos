@@ -26,9 +26,14 @@ def is_known(sensor_name: str) -> bool:
 def calibration_path(sensor_name: str) -> Path | None:
     """The observer's photon-transfer file of a known sensor (Settings > Photon-transfer
     calibrations: ``camera_calibration.json`` for the IMX585, else
-    ``camera_calibration_<sensor>.json``), None for an unknown sensor (S73)."""
+    ``camera_calibration_<sensor>.json``; for a telescope whose sensor is not known, its
+    profile key), None for any other name (S73)."""
     if not is_known(sensor_name):
-        return None
+        from argos.core.hardware import catalog
+
+        if sensor_name not in catalog.PROFILES:
+            return None
+        return imx585.calibration_path().parent / f"camera_calibration_{sensor_name}.json"
     model = for_sensor(sensor_name)
     reference = getattr(model, "REFERENCE", None)
     return reference.calibration_path if reference is not None else model.calibration_path()

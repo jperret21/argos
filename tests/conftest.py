@@ -47,6 +47,11 @@ def _isolated_argos_home(tmp_path, monkeypatch):
         SimpleNamespace(post=_no_gaia_network, RequestException=requests.RequestException),
     )
 
+    # S94: no time server is asked from a test (a test that needs one starts its own).
+    from argos.server import clock_check
+
+    monkeypatch.setattr(clock_check, "SERVERS", ())
+
     # Many tests build ``Config(dict(_DEFAULTS))``: a shallow copy, so a set()
     # during the test (connect_mount stores alpaca.host) writes into the
     # shared nested defaults and every later test sees it. Restore them.

@@ -423,6 +423,7 @@ def test_catalogue_cancel_and_failure(files_client):
         raise CatalogError("VSX unreachable")
 
     api.vsx_cone_search = broken
+    api.comparisons = []  # with some, the job is done and says what is missing
     failed = _job(
         files_client,
         files_client.post("/api/files/catalogue", json={"path": str(path)}, headers=AUTH),

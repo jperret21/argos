@@ -25,6 +25,7 @@ from typing import Any, Callable
 
 from argos import __version__
 from argos.core.imaging import platesolve
+from argos.server import astap_program
 from argos.server.errors import ApiError
 
 # ---------------------------------------------------------------------------
@@ -61,15 +62,22 @@ def astap_state(path: str, database_path: str, database: str) -> dict[str, Any]:
         detected = platesolve.find_astap_db(astap or "")
         database_dir, source = (detected, "detected") if detected else (None, None)
         found = detected is not None
+    installable = astap is None and astap_program.build_for_this_computer() is not None
     if astap is None:
-        message = "ASTAP not found — install it or set the path above"
+        message = (
+            "ASTAP not found — install it, or set the path below"
+            if installable
+            else "ASTAP not found — install it (hnsky.org/astap.htm) or set the path below"
+        )
     elif folder_text:
         state = "Star database" if found else "Star database not found in"
         message = f"ASTAP detected: {astap} · {state}: {database_dir}"
     elif database_dir:
         message = f"ASTAP detected: {astap} · Star database: {database_dir}"
     else:
-        message = f"ASTAP detected: {astap} · Star database not detected"
+        message = (
+            f"ASTAP detected: {astap} · No star database: a field cannot be solved without one"
+        )
     if configured and not configured_found:
         message += f" · {configured} is not a file: auto-detected instead"
     # Since S24 the solve passes the chosen set with any folder, so a set is
@@ -79,6 +87,7 @@ def astap_state(path: str, database_path: str, database: str) -> dict[str, Any]:
         message += f" · Database set {database} not passed to ASTAP"
     return {
         "astap": astap,
+        "installable": installable,
         "configured": configured,
         "configured_found": configured_found,
         "database_dir": database_dir,

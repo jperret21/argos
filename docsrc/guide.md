@@ -129,8 +129,10 @@ from it.
 
 **The telescope profile** is chosen on the **Connection** screen's
 **Instrument** card. Select the telescope you actually own. The S30 Pro is the
-reference profile, the one whose sensor ARGOS has measured; the S30 and S50 are
-selectable but marked *unvalidated*: do not use them for precision photometry.
+reference profile, the one whose sensor ARGOS has measured; the S30, S50 and S50 Pro
+are selectable but marked *unvalidated*: do not use them for precision photometry.
+When the connected camera is another model than the profile, a run is refused until
+you choose the right one, or press **Run anyway** in the readiness list.
 
 **Settings › Instrument.** If you have measured your own camera's gain with a
 photon-transfer analysis, put the folder of its `camera_calibration*.json`
@@ -179,6 +181,10 @@ ARGOS.
 Do the initial focus there too. ARGOS's autofocus works and can refocus during
 the session, but ARGOS does not replace the official app's start-up procedure
 or its pointing calibration.
+
+Check that **Alpaca** is turned on for the telescope in the Seestar app. ARGOS
+cannot connect without it, and a Seestar with Alpaca off looks like a wrong
+address: nothing answers on port `32323`.
 
 Check the telescope's date and time in the app as well: when the mount's clock
 is more than 60 s from the computer's, ARGOS refuses GoTo, Sync and Center and
@@ -283,7 +289,9 @@ set**.
    and **Dither** (equatorial mounts only). **Insert** adds a row, **⌘D**
    duplicates it, **Delete** removes it (with Undo). A value out of range is
    kept as typed and listed as an issue with the reason, never cut silently.
-   The **Duration** column and the end time are estimates: leave margin.
+   The **Duration** column and the end time are estimates: leave margin. A frame costs
+   more than its exposure; ARGOS measures how much on your last run with this telescope
+   (about 11 s on an S30 Pro before the first run).
 5. **Run options**: **Object (FITS)** is the scientific identifier written to
    `OBJECT`, into the file names and into the target set; it is *not* the
    session name. **Repeat**, **Autofocus every** N frames, **End of run**

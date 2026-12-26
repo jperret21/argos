@@ -394,9 +394,9 @@ KEYS: tuple[KeyMeta, ...] = (
        options=(("auto", "Auto"), ("0", "0°"), ("90", "90°"), ("180", "180°"),
                 ("270", "270°"))),
     # -- Photometry ----------------------------------------------------------------------
-    _k("photometry.aperture_fwhm_mult", "float", 2.5, "Aperture radius",
+    _k("photometry.aperture_fwhm_mult", "float", 1.8, "Aperture radius",
        "Aperture radius as a multiple of the measured FWHM.",
-       "photometry", used_by=("aperture photometry",), min=1.0, max=6.0, step=0.25,
+       "photometry", used_by=("aperture photometry",), min=1.0, max=6.0, step=0.1,
        unit="× FWHM"),  # photometry_window.py:65-66
     _k("photometry.aperture_min_px", "float", 4, "Aperture radius floor",
        "Lower limit of the aperture radius, in green-plane pixels.",
@@ -526,10 +526,17 @@ KEYS: tuple[KeyMeta, ...] = (
     _k("alerts.disk_minutes", "int", 30, "Disk space",
        "Alert when the free space holds fewer minutes of frames at the run's cadence.",
        "alerts", used_by=("attention rules",), min=1, max=600, step=5, unit="min"),
+    _k("alerts.field_drift_px", "int", 100, "Field moved",
+       "Alert when the target has moved this far on the sensor since the run's first frames.",
+       "alerts", used_by=("attention rules",), min=10, max=1000, step=10, unit="px"),
     # -- Data & storage ------------------------------------------------------------------
     _k("sessions_path", "path", str(_HOME / "Argos" / "sessions"), "Sessions folder",
        "Each observation gets its own subfolder: FITS frames, metadata, products and logs.",
        "data_storage", used_by=("frame saving", "Review sessions", "support bundle")),
+    _k("clock.check_online", "bool", True, "Check the computer's clock",
+       "Before a run, ask an internet time server (time.cloudflare.com, then pool.ntp.org) "
+       "how far the computer's clock is off. Nothing about you or the run is sent.",
+       "data_storage", used_by=("run checks", "session.json")),
     _k("data_paths.sequence_presets_directory", "path", str(_HOME / "Argos" / "sequences"),
        "Sequence presets", "Folder of the saved sequence presets.",
        "data_storage", used_by=("Plan presets",)),
@@ -591,6 +598,7 @@ OMITTED: tuple[tuple[str, str], ...] = (
     ("catalog.field_stars_max_results", "Dead: no reader (decision Q-C7)."),
     ("catalog.named_objects_max_results", "Dead: no reader (decision Q-C7)."),
     ("catalog.display_limit_version", "Internal migration marker (config.py:354)."),
+    ("photometry.aperture_default_version", "Internal migration marker (S97)."),
     ("diagnostics.local_opt_in_v1", "Internal marker, written with diagnostics.enabled "
                                     "(configuration_page.py:1200-1206)."),
 )  # fmt: skip

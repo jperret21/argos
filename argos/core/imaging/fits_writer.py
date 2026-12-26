@@ -52,6 +52,8 @@ class FrameContext:
     altitude: float | None = None
     azimuth: float | None = None
     pier_side: str | None = None
+    #: ``"altaz"``, ``"eq"`` or ``"eq_gem"``: whether the field turns during the run.
+    mount_mode: str | None = None
 
     # What the user asked for — may differ from actual pointing after a slew
     target_ra: float | None = None
@@ -64,6 +66,14 @@ class FrameContext:
     egain_table: dict | None = None
     offset: int | None = None
     readout_mode: str | None = None
+
+    # Focuser at the exposure: a flat only fits lights taken at the same focus
+    focus_position: int | None = None
+    focus_temp: float | None = None
+
+    #: Seconds from the start command to the camera's "image ready": the exposure plus
+    #: a delay (start or readout, not known which) that bounds the error on DATE-AVG.
+    ready_s: float | None = None
 
     # Frame metadata
     object_name: str = ""
@@ -101,6 +111,9 @@ IMAGE_TYPE_MAP = {
     "flat": "Flat Frame",
     "bias": "Bias Frame",
 }
+
+#: ``FrameContext.mount_mode`` → FITS ``MNTMODE``.
+_MOUNT_MODES = {"altaz": "ALTAZ", "eq": "EQ", "eq_gem": "EQ-GEM"}
 
 # Filter name → file-safe abbreviation ("IR-cut" kept for old presets; the
 # Seestar wheel's real slot names — Dark / IR / LP — pass through unchanged).
@@ -186,8 +199,10 @@ class FITSWriter:
         hdr = fits.Header()
         _add_structure_headers(hdr, width, height, image_type)
         _add_timing_headers(hdr, start, mid, exposure_time)
+        if ctx.ready_s is not None:
+            hdr["TREADY"] = (round(float(ctx.ready_s), 3), "[s] start command to image ready")
         _add_sensor_headers(hdr, gain, egain, egain_source, ctx)
-        _add_instrument_headers(hdr)
+        _add_instrument_headers(hdr, ctx)
         _add_target_headers(hdr, ctx)
         _add_pointing_headers(hdr, ctx)
         _add_sky_headers(hdr, airmass, moon)
@@ -396,7 +411,7 @@ def _add_sensor_headers(
     rdnoise = sensor_models.lookup_read_noise(sensor, gain)
     rdnoise_source = f"{model.SENSOR_NAME} reference"
     measured_rn = getattr(egain, "read_noise_e", None)
-    calibrated_rn = camera_egain.calibration_read_noise(sensor, gain)
+    calibrated_rn = camera_egain.calibration_read_noise(hardware.profile().calibration_name, gain)
     if measured_rn:  # S73: measured with the e-/ADU, at the profile's black level
         rdnoise, rdnoise_source = float(measured_rn), egain_source
     elif calibrated_rn is not None:  # S73: the observer's own file, not the reference
@@ -404,11 +419,18 @@ def _add_sensor_headers(
     full_well = sensor_models.full_well_capacity(sensor, gain)
     eg = round(egain, 4)
     hdr["GAIN"] = (gain, "camera gain setting")
-    hdr["EGAIN"] = (eg, f"[e-/ADU] electron gain ({egain_source})")
-    hdr["EPERDN"] = (eg, "[e-/ADU] electron gain (alias)")
-    hdr["GAIN_E"] = (eg, "[e-/ADU] electron gain (AAVSO alias)")
-    hdr["RDNOISE"] = (round(rdnoise, 3), f"[e-] read noise ({rdnoise_source})")
-    hdr["FULLWELL"] = (int(full_well), f"[e-] full-well capacity ({model.SENSOR_NAME} reference)")
+    if egain_source != camera_egain.SOURCE_UNKNOWN:
+        hdr["EGAIN"] = (eg, f"[e-/ADU] electron gain ({egain_source})")
+        hdr["EPERDN"] = (eg, "[e-/ADU] electron gain (alias)")
+        hdr["GAIN_E"] = (eg, "[e-/ADU] electron gain (AAVSO alias)")
+    # An unnamed sensor (the S50 Pro's) takes no other sensor's values.
+    if sensor or measured_rn or calibrated_rn is not None:
+        hdr["RDNOISE"] = (round(rdnoise, 3), f"[e-] read noise ({rdnoise_source})")
+    if sensor:
+        hdr["FULLWELL"] = (
+            int(full_well),
+            f"[e-] full-well capacity ({model.SENSOR_NAME} reference)",
+        )
     hdr["XBINNING"] = (1, "binning factor X")
     hdr["YBINNING"] = (1, "binning factor Y")
     if ctx.ccd_temp is not None:
@@ -419,7 +441,7 @@ def _add_sensor_headers(
         hdr["READOUTM"] = (str(ctx.readout_mode)[:68], "sensor readout mode")
 
 
-def _add_instrument_headers(hdr: fits.Header) -> None:
+def _add_instrument_headers(hdr: fits.Header, ctx: "FrameContext") -> None:
     """Stamp the instrument's physical description from the active profile.
 
     FOCRATIO used to be ``FOCALLEN / 50.0`` — 50 mm being the S50's aperture,
@@ -429,7 +451,7 @@ def _add_instrument_headers(hdr: fits.Header) -> None:
     """
     scope = hardware.profile()
     hdr["TELESCOP"] = (scope.name, "telescope name")
-    hdr["INSTRUME"] = (scope.sensor, "sensor / instrument name")
+    hdr["INSTRUME"] = (scope.sensor or f"{scope.name} camera", "sensor / instrument name")
     hdr["APTDIA"] = (scope.aperture_mm, "[mm] telescope aperture diameter")
     hdr["FOCALLEN"] = (scope.focal_length_mm, "[mm] telescope focal length")
     hdr["FOCRATIO"] = (round(scope.focal_ratio, 1), "focal ratio (f/number)")
@@ -438,6 +460,10 @@ def _add_instrument_headers(hdr: fits.Header) -> None:
     hdr["BAYERPAT"] = (scope.bayer_pattern, "Bayer color filter pattern")
     hdr["XBAYROFF"] = (0, "Bayer X offset")
     hdr["YBAYROFF"] = (0, "Bayer Y offset")
+    if ctx.focus_position is not None:
+        hdr["FOCUSPOS"] = (int(ctx.focus_position), "[step] focuser position")
+    if ctx.focus_temp is not None:
+        hdr["FOCTEMP"] = (round(float(ctx.focus_temp), 2), "[degC] focuser temperature")
     hdr["EQUINOX"] = (2000.0, "equinox of celestial coordinate system")
     hdr["RADESYS"] = ("ICRS", "celestial coordinate reference system")
 
@@ -465,6 +491,9 @@ def _add_pointing_headers(hdr: fits.Header, ctx: "FrameContext") -> None:
         hdr["AZIMUTH"] = (ctx.azimuth, "[deg] telescope azimuth")
     if ctx.pier_side:
         hdr["PIERSIDE"] = (str(ctx.pier_side)[:8], "side of pier")
+    mode = _MOUNT_MODES.get(ctx.mount_mode or "")
+    if mode:
+        hdr["MNTMODE"] = (mode, "mount mode: ALTAZ (field rotates), EQ, EQ-GEM")
 
 
 def _add_sky_headers(hdr: fits.Header, airmass: float | None, moon: dict) -> None:

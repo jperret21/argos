@@ -35,6 +35,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from argos.server.devices.base import MountParked
 from argos.server.errors import ApiError
 from argos.server.state import utc_iso
 
@@ -90,6 +91,8 @@ class JogService:
         self._gone: dict[str, float] = {}
         #: axis -> (rate, client) of a start waiting for, or inside, MoveAxis.
         self._starting: dict[str, tuple[float, str | None]] = {}
+        #: Until then a "slewing" record may be this service's own last jog (see _refusals).
+        self._settling_until = 0.0
         self._watcher: threading.Thread | None = None
         self._wake = threading.Event()
         self._closed = False
@@ -187,6 +190,11 @@ class JogService:
                 self._starting[axis] = (rate, client)
             try:
                 mount.move_axis(AXES.index(axis), rate)
+            except MountParked as exc:
+                # Refused before any MoveAxis: nothing to stop.
+                with hub._lock:
+                    self._starting.pop(axis, None)
+                raise ApiError(409, "parked", str(exc)) from exc
             except Exception as exc:
                 text = str(exc) or exc.__class__.__name__
                 hub.log("error", f"Jog: {text}", source="mount", topic="mount")
@@ -225,7 +233,10 @@ class JogService:
         state = self._hub._mount_state
         if state.state == "parked":
             raise ApiError(409, "parked", "Mount is parked — unpark before jogging")
-        if state.state == "slewing" and not self.active() and not self._starting:
+        # A Seestar reports Slewing during a jog, and the record keeps it until the next
+        # poll: just after a jog's stop it is not a GoTo.
+        settling = time.monotonic() < self._settling_until
+        if state.state == "slewing" and not (self.active() or self._starting or settling):
             raise ApiError(
                 409,
                 "busy",
@@ -312,6 +323,8 @@ class JogService:
                         self._stop_pending.pop(axis, None)
                     self._publish()
                 return []
+            # One poll period, and the time of a slow reading.
+            settle_s = float(getattr(mount, "poll_interval_s", 0.0) or 0.0) + 1.5
             for axis in axes:
                 with hub._lock:
                     was_moving = bool(self._axes[axis].rate) or axis in self._stop_pending
@@ -352,6 +365,7 @@ class JogService:
                     self._stop_pending.pop(axis, None)
                     self._stop_failed.discard(axis)
                     if was_moving:
+                        self._settling_until = time.monotonic() + settle_s
                         self._last_stop = {"axis": axis, "reason": reason, "t": utc_iso()}
                     self._publish()
                 if confirmed:
@@ -387,9 +401,11 @@ class JogService:
     def stop_all_before(self, action: str) -> None:
         """Abort, Park and GoTo first stop any jogging axis (device calls in order)."""
         with self._hub._lock:
-            if not self.active():
-                return
-        self._stop_axes(list(AXES), action, quiet=True)
+            active = self.active()
+        if active:
+            self._stop_axes(list(AXES), action, quiet=True)
+        with self._hub._lock:
+            self._settling_until = 0.0  # what slews from here on is not a jog
 
     def mount_gone(self) -> None:
         """The mount was disconnected or lost: nothing can be stopped any more."""
@@ -400,6 +416,7 @@ class JogService:
             self._client_seq.clear()
             self._gone.clear()
             self._starting.clear()
+            self._settling_until = 0.0
 
     def close(self) -> None:
         self._closed = True

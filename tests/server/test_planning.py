@@ -529,9 +529,16 @@ def test_s5_a_web_transit_plan_writes_qt_s_observation_json(planner, tmp_path):
     )
     start = got["prediction"]["utc"]["coverage_start"]
     assert record["notes"][1] == f"Starts at the coverage start, {start[:10]} {start[11:16]} UTC."
+    end = got["prediction"]["utc"]["coverage_end"]
+    assert record["notes"][2] == (
+        f"Stops at the coverage end, {end[:10]} {end[11:16]} UTC, whatever frames are left."
+    )
+    assert len(record["notes"]) == 3
     web_plan = planner.hub.plan.plan_for_run()
+    assert web_plan.metadata["stop_at_utc"] == end  # S92: the web's own key
+    qt_plan.metadata["stop_at_utc"] = end
     assert plan_to_dict(web_plan) == plan_to_dict(qt_plan)
-    assert len(web_plan.metadata) == 13
+    assert len(web_plan.metadata) == 15
     # The observation follows the host star, its target armed (Qt's Find did it).
     observation = planner.get("/api/observation", headers=AUTH).json()
     assert observation["object_name"] == "HD 189733"
@@ -586,3 +593,13 @@ def test_the_batched_bjd_corrections_equal_the_core_s_scalar_ones():
     for mid, corr in zip(mids, batched):
         exact = bjd_tdb(mid - corr, ra, dec, *site)
         assert abs(exact - (mid - corr) - corr) * 86400.0 < 1e-3  # converged: < 1 ms
+
+
+def test_a_bjd_epoch_plans_with_its_doubt_said_s92(planner):
+    target = replace(HD189733B, epoch_system="BJD")
+    planner.cache.write_text(json.dumps({_cache_key(target.planet_name): asdict(target)}))
+    answer = planner.post("/api/transit/plan", json={"planet_name": "HD 189733 b"}, headers=AUTH)
+    assert answer.status_code == 200, answer.text
+    got = answer.json()
+    assert got["prediction"]["planet"]["epoch_doubt_s"] == 69.0
+    assert "69 s later" in got["plan"]["notes"][-1]

@@ -253,7 +253,8 @@ done by `argos.core.alpaca.telescope.Telescope`.
 | DELETE | `/api/devices` | — | DevicesState. Idempotent. | A15 |
 | POST | `/api/discovery` | DiscoveryBody (optional) | `202 {"job_id": "<id>", "job": Job}` | A16 |
 | GET | `/api/profiles` | — | ProfilesState | A17 |
-| PUT | `/api/profile` | `{"key": "s30pro"\|"s30"\|"s50"}` | ProfilesState | A17 |
+| PUT | `/api/profile` | `{"key": "s30pro"\|"s30"\|"s50"\|"s50pro"}` | ProfilesState | A17 |
+| POST | `/api/profile/accept-mismatch` | — | `{"accepted": true, "message"}`; `409 not_ready` when nothing disagrees | 0.5.1 |
 | GET | `/api/network` | — | NetworkState | A18 |
 | POST | `/api/network/check` | `{"internet": <bool>}` (optional, default false) | NetworkState | A18 |
 | GET | `/api/jobs` | — | `{"jobs": [Job, …]}`: every active job, then the last 20 finished ones (newest first) | A80 |
@@ -572,7 +573,8 @@ Category = "connection"|"observer_site"|"instrument"|"plate_solving"|"catalogues
   (`ui.window_*`, `ui.shell.*`, `ui.*.layout`), the dead keys of Q-C7
   (`ui.language`, `catalog.field_stars_max_results`,
   `catalog.named_objects_max_results`, `camera.adc_bits`), internal markers
-  (`catalog.display_limit_version`, `diagnostics.local_opt_in_v1`) and the
+  (`catalog.display_limit_version`,
+  `photometry.aperture_default_version`, `diagnostics.local_opt_in_v1`) and the
   legacy `observer.latitude/longitude/elevation`. They are kept untouched
   in the file.
 - `hardware.overrides.full_well_adu`, `….linearity_max_adu` and
@@ -638,6 +640,8 @@ unless stated, and never blocks the event loop.
 | GET | `/api/fs/list?path=&kind=&ext=&counts=&hidden=` | — | Listing | A11 |
 | GET | `/api/sessions?offset=&limit=` | — | SessionPage | A67 (list only) |
 | GET | `/api/astrometry/astap?path=&database_path=&database=` | — | AstapState | A81 |
+| POST | `/api/astrometry/astap/install` | — | `202 {"job_id", "job"}` (job `astap_install`) | first run |
+| POST | `/api/astrometry/star-database` | — | `202 {"job_id", "job"}` (job `star_database`) | first run |
 | POST | `/api/site/search` | `{"query": string}` | `202 {"job_id", "job"}` (job `site_search`) | A82 |
 | GET | `/api/caches` | — | `{"caches": [Cache, …]}` | A83 |
 | DELETE | `/api/caches/{kind}` | — | `{"cache": Cache, "removed": int}` | A83 |
@@ -872,6 +876,7 @@ CrashReports = {"directory": path|null,
 GET /api/astrometry/astap?path=<exe>&database_path=<folder>&database=<set>   // each defaults to the config's
 
 AstapState = {"astap": path|null,                 // the binary ASTAP would run
+              "installable": bool,                // none found, and POST …/astap/install has a build for this computer
               "configured": string,               // the path asked about ("" = auto-detect)
               "configured_found": bool,           // that path is an existing file
               "database_dir": path|null,          // the folder of star files used
@@ -889,6 +894,41 @@ Port of `ConfigurationPage._refresh_astap_status`
 `astrometry_session.py` calls it: the set as `-D` and the folder as `-d`,
 together (S24). It only looks at the filesystem (no ASTAP
 run), so the form can call it on every committed change.
+
+### ASTAP install
+
+`POST /api/astrometry/astap/install` (no body) starts a cancellable job of kind
+`astap_install`; one at a time (`409 busy`). Only when the observer asks, it downloads
+ASTAP's command-line program (MPL 2.0, the author's own build, 1 MB) from the ASTAP project
+on SourceForge and places it at `~/.local/share/astap/astap_cli`, which detection searches
+after every other location. When no star database is found, the same job then installs D05
+as below. Builds: macOS arm64 (2026.09.01) and Linux x86-64 (2025.07.16), each with its
+size and SHA-256 pinned; any other computer fails with `unsupported_platform`.
+
+Stages, failures and cancel are the star database's. The program is placed before D05 is
+fetched: if D05 then fails or is cancelled, ASTAP stays installed. Result `{"astap": path,
+"version": string, "database": <star database result>|null}`.
+
+### Star database download
+
+`POST /api/astrometry/star-database` (no body) starts a cancellable job of
+kind `star_database`; one at a time (`409 busy`). It downloads ASTAP's D05 set
+(102 MB) from the ASTAP project on SourceForge, only when the observer asks,
+and installs its 1476 files in `~/.local/share/astap`, a folder ASTAP
+detection already searches.
+
+| `stage` | done / total | |
+|---|---|---|
+| `download` | MB / 102 | `message` "Downloading D05 (MB)". |
+| `install` | total / total | Extracting; the files are moved in place only once complete. |
+
+Result `{"database": "D05", "directory": path, "files": 1476}`. The archive's
+size and SHA-256 are pinned in the server. Failures end the job `failed` with
+`download_failed` (no network), `bad_download` (not the expected file),
+`disk_full` (under 300 MB free) or `write_failed`; like a cancel, they install
+nothing. The configuration is not changed: a client whose
+`astrometry.database_path` or `astrometry.database` names a missing set PATCHes
+it after `done`.
 
 ### Place search (A82)
 
@@ -1000,7 +1040,9 @@ SiteCheck = {"state": "ok"|"mismatch"|"unknown",
   it slews), on the first reading once `site.name`, `site.latitude` and
   `site.longitude` have stayed unchanged for 2 s after a change
   (`"site_change"`; latitude and longitude are separate commits, so the
-  pause keeps a half-typed site from being compared and logged), and on
+  pause keeps a half-typed site from being compared and logged), also when a
+  driver that answered 0/0 at the connection gives its site (S98: asked again
+  every 30 s; a Seestar answers 0/0 until its arm has opened), and on
   `POST /api/site/check`
   (`"manual"`, from the latest reading, `409 not_connected` without a
   mount). Before the first such reading the state is `unknown` /
@@ -1358,7 +1400,7 @@ busy` while a move runs or autofocus owns the camera. Logs (topic
 ### Mount: geometry, jog with a dead-man, tracking rate (A29-A31)
 
 ```
-MountState += {"alignment": "altaz"|"eq"|"eq_gem"|null,    // AlignmentMode at connect
+MountState += {"alignment": "altaz"|"eq"|"eq_gem"|null,    // AlignmentMode, read again every 30 s
                "tracking_rate": "sidereal"|"lunar"|"solar"|"king"|null,   // read back
                "tracking_rates": [string],                // what the driver lists (Q-O15); [] unknown
                "goto_blocked": {"reason": "clock", "clock_error_s": float,
@@ -1429,6 +1471,10 @@ JogBody = {"axis": "primary"|"secondary",
   still stops its axis (review of wave 3). The client keeps one counter per
   page, so a remounted jog pad never starts again below what the server
   saw.
+- A Seestar whose arm is closed (`AtHome` True) refuses a jog, a GoTo and a
+  Center with `409 parked` ("The Seestar's arm is closed — open it in the
+  Seestar app, …"); a stop is always sent. For one poll period after a jog's
+  stop, a `slewing` record is taken for that jog, not for a GoTo.
 - Refusals: `409 not_connected`, `409 parked`, `409 busy` while a GoTo slew
   runs ("Abort the slew before jogging").
 - `POST /api/mount/tracking-rate` sets the ASCOM `TrackingRate`
@@ -1887,8 +1933,7 @@ Grid = {"lines": [[[x, y], …], …],                  // polyline segments (br
   which restore the observer's choice afterwards (`auto_source: "sequence"`).
   `FieldService.resolve_due(frame_seq, now=)` (release S48, wave 6b): the
   photometry lost the field (`field_lost`, `lock_lost`) or its lock is
-  unverified (S56), or a run's sub of 1 or 2 anchors was verified through the
-  previous sub's solution (S56, second set of 2026-11-15): the next frame is due
+  unverified (S56): the next frame is due
   whatever the cadence; with `now` (a sequence sub) the frame in hand is solved
   at once when it is still the newest and no solve runs.
   `FieldService.reference_with_frame()` gives the reference solution, its
@@ -2349,7 +2394,7 @@ saturated ensemble, no comparison) gives no point that frame.
   frame is **verified all the same** (S56 as amended, owner decision 2026-11-15)
   when it is measured through a solution of this sub or the previous one (the
   solved frame's seq is the measured one's or one less) and the tracker moved no
-  aperture of the set **2 green px or more** from where that solution puts it
+  aperture of the set **10 green px or more** from where that solution puts it
   (the largest distance, over the set's stars, between their positions through
   the raw and the tracked solution: the tracker's own outlier floor; between two
   subs the owner's fields drift 1-5 px, a neighbour locked after a jump or a
@@ -2360,21 +2405,19 @@ saturated ensemble, no comparison) gives no point that frame.
   solve is due at once as after `lock_lost` (in a run the sub in hand). WARN
   "Photometry: only 2 anchor stars steer the apertures — the lock cannot be
   verified; points are flagged suspect while fewer than 3 anchor stars steer
-  the apertures (except within 10 px of a solution of this sub or the previous
-  one). Re-solving." once per episode (a verified frame, an invalidation or a
+  the apertures (except within 10 px of a fresh solution). Re-solving." once per episode (a verified frame, an invalidation or a
   set change ends it; a solve that lands does not), a `lock_unverified` event
   (`anchors`) per flagged frame in the flight recorder, `lock.verified: false`.
-  In a run (a sequence's sub) a frame of 1 or 2 anchors verified through the
-  **previous** sub's solution makes its own solve due at once
-  (`FieldService.resolve_due(seq, now=True)`, S56 as amended, owner decision
-  2026-11-15, second set): the next sub is then measured through a solution of
-  the previous one, never two subs from it (with one solve per run XX Cyg
-  2026-08-29 `050148Z` alternated verified and flagged subs: 12 of 22 flagged,
-  now 2). Outside a run a live point follows each solve: nothing more is due.
-  This needs the sub's solve to land before the next sub is measured: with solves
-  slower than one sub interval such subs stay flagged and every other sub is
-  solved (no loop or stall: at most one solve starts per sub).
-  The 2 px threshold stays until a field drifting more is observed.
+  In a run, a sub of 1 or 2 centred anchors is **solved before it is measured**
+  (S95, as a re-run does since S91): those anchors follow a shift, not the
+  field's rotation. The photometry thread calls `FieldService.solve_sub(seq, raw)`
+  without its lock: the field's own solve of that sub when there is one, else ASTAP
+  with the live settings; the field's reference, layers and cadence do not change.
+  The sub's solution is then the reference of the next subs until the field has a
+  later one. The sub keeps the previous solution, its points flagged `suspect`,
+  when it does not solve, its solution fails S50's scale or S54's anchor check, 3
+  subs or more are waiting, or automatic identification is off. Outside a run
+  the previous frame's solution still counts as fresh.
 - **Tracker on an alt-az run** (release S69, GUARD: active once the release
   core is merged, `photometry.s69_core()`). The tracker's centroids are
   re-centred on themselves until they converge (core `tracking.py`): one
@@ -2637,6 +2680,7 @@ PhotometryStatus = {"type": "photometry",
                              "filter": string,            // its filter token (S49)
                              "aperture_px": float, "fwhm_px": float,   // green px
                              "anchors": int|null,         // tracker anchors used
+                             "target_xy": [x, y]|null,    // S93: where it was measured, green px
                              "tracking": {"rot_deg", "dx", "dy",       // green px
                                           "residual_px"}|null}|null,
                     "lock": {"frame_seq": int,           // S48: the last lock check
@@ -2801,8 +2845,11 @@ PlanRecord = {"plan": Plan,
               "derived": {"total_frames": int,       // sequencer.total_frames
                           "estimate_s": number,      // sequencer.estimated_duration_s
                           "per_step_s": [number],    // one pass, 0 for a step that does not run
+                          "overhead_s": number,      // 0.5.1: seconds per frame on top of the exposure
+                          "overhead_source": "run"|"profile"|"default",
                           "start_utc": string,       // start_at_utc when in the future, else now
-                          "end_utc": string},        // start_utc + estimate_s
+                          "end_utc": string,         // start_utc + estimate_s, at most stop_at_utc
+                          "stop_at_utc": string|null},   // S92: metadata.stop_at_utc still ahead
               "issues": [Issue],
               "ready": bool,                         // no issue of level "error"
               "locked": bool, "locked_reason": string|null,   // a run is active (Q-P9)
@@ -2841,6 +2888,8 @@ Qt editor would clamp or substitute is an issue instead:
 | `interval_ignored` | warning | an interval on a step with a cadence: the cadence wins (P2) |
 | `no_object` | warning | empty object name (Qt readiness "Object name required"; frames say "Unknown") |
 | `start_in_past` | warning | `start_at_utc` already passed: Start runs at once |
+| `stop_in_past` | warning | `metadata.stop_at_utc` is not after the start: ignored, the run takes all its frames (S92) |
+| `ends_before_stop` | warning | the frames end 1 min or more before `metadata.stop_at_utc` (S92) |
 | `light_filters` | warning | the enabled Light steps use two filters or more (two names of one filter token count once): "Light steps use 2 filters (IR and LP): each star gets one light curve and one CSV per filter." (release S49, the Qt editor's words; `step` null, `field` `filter_name`) |
 
 Ranges: the connected camera's limits as Qt's `set_camera_limits`
@@ -2850,8 +2899,12 @@ Qt defaults before any camera. Filter names: the wheel's slots when it is
 connected, else the telescope profile's slots (warning only), else Qt's
 defaults `IR`, `LP`, `Dark` (warning only). `derived` is computed on the
 plan as typed, with the core's own `max(1, repeat)` and `count > 0` rules;
-`per_step_s[i]` = count × (cadence, else exposure + interval + 3 s) for an
-enabled step, 0 otherwise.
+`per_step_s[i]` = count × (cadence, else exposure + interval + `overhead_s`) for
+an enabled step, 0 otherwise. `overhead_s` (S96, `argos/server/frame_time.py`):
+the median of the newest recorded run of this telescope (`run`: `session.json`
+`telescope`, at least 3 timed frames, simulated runs left out), else 11 s for an
+S30 Pro (`profile`), else 3 s (`default`). With `run` or `profile`, a cadence
+shorter than exposure + `overhead_s` counts as the latter: it cannot be held.
 
 - **Object** (Q-P1): one object per plan, shared with Observe. A `PUT`
   whose non-empty `object_name` differs from the observation's sets the
@@ -2974,15 +3027,16 @@ config key `site.min_altitude_deg` (default 30°) unless the query gives one
 Exoplanet = {"planet_name", "host_name", "ra_hours", "dec_deg", "period_days",
              "epoch_bjd_tdb", "duration_hours": number|null, "depth_percent": number|null,
              "period_error_days": number|null, "epoch_error_days": number|null,
-             "epoch_system", "source", "retrieved_utc"}
+             "epoch_system", "source", "retrieved_utc",
+             "epoch_doubt_s": number|null}   // S92: 69 for "BJD" alone (scale not stated)
 ```
 
 `lookup` is `exoplanets.lookup_exoplanet` (the cache first, then at most two
 NASA Exoplanet Archive queries of 12 s each; a result is cached in
 `data_paths.exoplanet_cache`). Errors, with the core's text: an empty query
 `400 invalid_argument`; no such planet `404 not_found`; no network answer
-`502 lookup_failed`; a planet whose ephemeris cannot be used (no BJD_TDB
-epoch, missing or invalid column) `422 ephemeris_unusable`. `suggest` is
+`502 lookup_failed`; a planet whose ephemeris cannot be used (an epoch
+neither BJD_TDB nor plain "BJD", S92, missing or invalid column) `422 ephemeris_unusable`. `suggest` is
 `cached_exoplanet_suggestions`: offline, names from the cache only. The
 request runs off the event loop; a client that gives up simply ignores the
 answer (the lookup still fills the cache).
@@ -3030,12 +3084,13 @@ own errors (A42).
 
 `POST /api/transit/plan` predicts the same way, builds
 `make_transit_sequence` (`transit.py:71-122`: one Light step, the count to
-cover the window at the cadence, autofocus and dither off, the 13 metadata
-keys) and makes it the draft, its object the host star (the observation
+cover the window at the cadence, autofocus and dither off, the 14 metadata
+keys, `epoch_system` among them) and makes it the draft, its object the host star (the observation
 follows, as Qt's `load_plan`; the host becomes the catalogue target with
 programme `exoplanet` unless it already is, as Qt's Find did), its metadata
 kept for that object (S5), its `start_at_utc` the coverage start (Q-P2; Qt
-P7: Start ran at once), said in `notes`. `filter_name` defaults to the first
+P7: Start ran at once), said in `notes`. Its metadata also gets `stop_at_utc`, the
+coverage end: the run ends there, `completed`, whatever frames are left (S92). `filter_name` defaults to the first
 slot that passes light. An exposure ≤ 0 or a cadence shorter than the
 exposure is `400` with the core's text; a gain or exposure outside the
 camera range becomes the plan's issue, never clamped. `409 run_active`
@@ -3126,8 +3181,8 @@ Check         = {"id": string, "level": "ok"|"note"|"block", "message": string,
 ```
 
 - `Plan` and `Step` are the plan half's records.
-- `cadence_s` is the step's `cadence_s`, else `exposure_s + interval_s + 3`
-  (the 3 s per-frame overhead of `estimated_duration_s`). `observed_cadence_s`
+- `cadence_s` is the step's `cadence_s`, else `exposure_s + interval_s +`
+  the plan's `overhead_s` (S96), as it was when the run was asked. `observed_cadence_s`
   is the median start-to-start interval (DATE-OBS) of the last 10 subs of
   the step, a pause or an autofocus in between excluded; `null` before two
   subs. RunCard's "last-frame age against cadence" is `now − last_frame_utc`
@@ -3223,8 +3278,10 @@ and grows across passes):
    through `FITSWriter.write` with the headers of Qt's sequence path
    (`_sequence_frame_context`: pointing of a live mount only, X1; the site
    only when set, X2; `EGAIN` from `camera.egain_table`, else the driver,
-   else the sensor reference, S42), never overwriting; `session.json`
-   rewritten; `observation.json` written with the first frame when the
+   else the sensor reference, S42) plus `MNTMODE`, `FOCUSPOS`, `FOCTEMP`
+   and `TREADY` (0.5.1), never overwriting; `session.json` rewritten, each frame with the
+   `interval_s` and `cadence_s` the plan asked for, and what it took (0.5.1, s): `ready_s`
+   (start command to image ready), `download_s`, `save_s` (the FITS write), and at the top the `telescope` (profile key, or `simulator`); `observation.json` written with the first frame when the
    plan has `metadata` (S5: Qt's bytes, `sequence_plan.observation_json`);
 9. `frame_saved` (`source: "sequence"`, `run_root`, `index`, `record`) and
    OK "Saved <file>  HFD=<hfd> FWHM=<fwhm>  stars=<n>" (Qt
@@ -3405,9 +3462,11 @@ run, the running plan) against the devices and folders, worst level first;
 |---|---|---|---|
 | `run` | no run active | — | a run is active |
 | `camera` | connected (name, sensor) | — | not connected; autofocus owns it |
+| `profile` | the camera agrees with the telescope profile | it does not, and the observer accepted it (`POST /api/profile/accept-mismatch`, until the camera disconnects; the run's `session.json` keeps `profile_mismatch`) | it does not: Start answers `409 preflight_blocked` |
 | `plan` | frames and estimate | a plan warning (one note per issue, `plan:<code>[:<step>]`) | a plan error (`plan:<code>[:<step>]`); a Light / Flat step on the opaque slot (S7) |
 | `start_at` | now, or the scheduled time | already passed (starts at once) | not a time, or > 24 h ahead |
 | `object` | the plan's object | no object name (files say "Unknown", as Qt) | — |
+| `clock` | S94: the computer's clock is within 1 s of an internet time server (one SNTP question, kept 10 min; the answer waits 1.5 s at most) | further off ("3.0 s fast"), or not checked: no answer, or `clock.check_online` off | — |
 | `mount` | connected, tracking | not connected (no pointing in the FITS); parked, idle or slewing with Light frames | — |
 | `site` | set (name) | not set (X2: no BJD_TDB, the mount's airmass, no altitude check); the site check (X3) disagrees with the mount | — |
 | `wheel` | every step's slot exists | no wheel and Light / Flat steps (FITS `FILTER` unverified) | a slot the wheel does not have |
@@ -3590,6 +3649,7 @@ BaselineFrom   = {"frames": int,              // B of the run that made it
 | `star_drop` | attention | condition | stars < S × the filter's star baseline (the median of the same B subs), K in a row | K in a row at or over | — |
 | `comps_low` | attention | condition | the target's point used fewer than C comparisons, K measured subs in a row (subs without a target point do not count) | K in a row with C or more | Field |
 | `tracker_lost` | attention | condition | K Light subs in a row got no point because the stars are not where the solution puts them: photometry `reason` `field_lost` (S35) or `lock_lost` (S48, below) | K subs in a row measured | Field |
+| `field_drift` | attention | condition | S93: the target is more than P px (green) from its median place on the run's first 3 measured subs, K measured subs in a row (`values`: `moved_px`, `px_per_h`, `max`) | K in a row back within P | Field |
 | `altitude` | attention | condition | the target is below `site.min_altitude_deg` (30° when unset) now, or will be within A min (checked every 60 s; Light runs only: a plan with no enabled Light step has none, as the preflight's "Calibration frames only"). "Now" is the mount's altitude when the mount points within 1° of the target, else the Settings site's; "within A min" is extrapolated from the Settings site only while the site check (`site_check.state`) is not `mismatch`. With a mismatching site and no mount reading on the target: no verdict (RR Lyr 2026-09-25: 13.9° from the wrong site while the mount read 75°). The detail says where "now" came from | above the limit + 0.5° and not below within A min | Run |
 | `disk` | attention | condition | free space of the run folder's disk < the subs of D min at the cadence, or of the run's remaining frames (`frames_total` − saved) when fewer (the newest sub's file size) | free ≥ 1.1 × that | — |
 | `device_lost` | critical | condition | a mount or focuser connected when the run started is no longer connected (a camera or wheel lost ends the run: `run_error`) | connected again | Devices |
@@ -3616,6 +3676,7 @@ Thresholds are config keys, category `alerts` (`GET /api/config` meta;
 | `alerts.no_frame_margin_s` | 60 | 0-3600 s | M |
 | `alerts.altitude_warn_min` | 15 | 0-180 min | A |
 | `alerts.disk_minutes` | 30 | 1-600 min | D |
+| `alerts.field_drift_px` | 100 | 10-1000 px | P |
 | `alerts.keep_awake` | `true` | — | Keep the computer awake during a run (below) |
 
 Defaults are `functional-spaces.md` §4.10 (replayed on the 2026-09-25
@@ -4275,7 +4336,9 @@ AavsoPreview = {"source": Source, "object": string|null,
                 "recorder_flagged": int,           // rows written although the recorder flags them
                 "unverified_lock": int,            // (W7 fix) rows on a few-anchor frame (S56)
                 "flagged_points": [{"key", "index", "jd_utc", "mag", "mag_err", "flags"}],  // both, named
-                "warnings": [{"code": "airmass_wrong_site"|"recorder_flagged"|"unverified_lock",
+                "warnings": [{"code": "airmass_wrong_site"|"recorder_flagged"|"unverified_lock"
+                                     |"error_unknown"    // S90: MERR is "na", the camera's e-/ADU not known
+                                     |"error_unverified", // S90: MERR written, that e-/ADU never measured
                               "count": int, "message": string}],   // (W7 fix) shown with the glyph
                 "airmass": {"source": "csv"|"header",   // (S66) "header": AMASS is the header AIRMASS
                             "state": "ok"|"mismatch", "message": string|null},
@@ -4423,8 +4486,10 @@ RerunResult = {"out_dir": path, "folder": string, "source": Source,   // open it
                "frames_resolved": int, "frames_unanchored": int, "frames_unverified": int,
                "frames_rotation_solved": int,   // S69 (a): re-solved, the field turned > 2°
                "stars_off_centre": int,         // S69 (b): comparison/check rows > 1 px off
+               "frames_previous_solution": int, // S91: 1 or 2 anchors, own solve failed: the previous frame's
                "frames_rotation_unsolved": int, // S69 (a): such a re-solve failed (tracker kept)
                "frames_no_target_point": int,   // S69 (b): every comparison off-centre
+               "stars_no_proper_motion": int,   // S89: Gaia did not answer, measured at the catalogue position
                "frames_no_detection": int,      // S67: points flagged no_detection (suspect)
                "frames_header_airmass": int,    // S66: airmass = the frame's header AIRMASS
                "frames_site_wrong": int,        // S66: header says the Settings site > 5° off
@@ -4466,7 +4531,8 @@ RerunResult = {"out_dir": path, "folder": string, "source": Source,   // open it
   `409 no_comparisons` (Qt's texts). S77 (GUARD): the set's VSX/VSP stars
   without a proper motion take their Gaia DR3 one at the start
   (`gaia_sources_for_set`, cached, online when Settings' field-star catalogue
-  is; a failure is a WARN and the catalogue positions; each cone gives up after
+  is; a failure is a WARN, counted in `stars_no_proper_motion` (S89), and the
+  catalogue positions; an HTTP refusal is asked again after 1 and 2 s; each cone gives up after
   5 s, the stars after a failure are read from the cache only, and the job's
   cancel stops the lookup between stars; the job's message reads "proper
   motions (Gaia DR3)" meanwhile), every frame measures the set at its date, and
@@ -4494,8 +4560,8 @@ RerunResult = {"out_dir": path, "folder": string, "source": Source,   // open it
   first readable frame (one aperture for the run), the tracker on the
   comparisons and checks, the S43 lock check (half the anchors seen at SNR
   5), a re-solve when the field is lost, S58's verification of a lock on 1
-  or 2 anchors (a solution of this frame or the previous one within 10 px,
-  else a re-solve, else the points flagged suspect), each frame's own
+  or 2 anchors (the frame's own solution, S91, else the previous frame's within
+  10 px, else the points flagged suspect), each frame's own
   e-/ADU (`frame_egain`, S41, S73; the fallback is Settings' table at the
   Camera gain, the profile's measurement, else the sensor reference, as
   `_engine_egain`; S74's exposure, airmass and height from each frame's header,

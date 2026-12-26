@@ -36,7 +36,8 @@ import numpy as np
 from argos.core.catalog.targets import ROLE_CHECK, ROLE_COMPARISON, ROLE_TARGET, TargetSet
 from argos.core.config import observing_site
 from argos.core.imaging.fits_writer import filter_token
-from argos.core.imaging.green import green_plane
+from argos.core.imaging.green import green_plane, on_green_diagonal
+from argos.core.imaging.repaired import RepairedPixels, ensemble_exclusion
 from argos.core.photometry.airmass import airmass_at, bjd_tdb, julian_date
 from argos.core.photometry.lightcurve import (
     LcPoint,
@@ -46,12 +47,14 @@ from argos.core.photometry.lightcurve import (
     series_label,
 )
 from argos.core.photometry import params as _core_params
+from argos.core.hardware.egain import profile_of_header
 from argos.core.photometry.params import PhotometryParams, frame_egain, measure_frame
 from argos.core.photometry.tracking import (
     ApertureTracker,
     TrackedWCS,
     anchors_seen,
     select_tracking_anchors,
+    tracker_search_r,
 )
 from argos.core.photometry.uncertainty import apply_systematic_floor, estimate_systematic_floor
 from argos.server.errors import ApiError
@@ -246,6 +249,8 @@ class BatchRequest:
     #: called once when a VSX/VSP star has no proper motion (GUARD: a core without
     #: ``TargetSet.backfill_proper_motions`` never calls it).
     proper_motions: Callable[[TargetSet], list] | None = None
+    #: S89: names of the stars that lookup could not ask Gaia about.
+    proper_motions_unanswered: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -279,16 +284,21 @@ class BatchResult:
     frames_no_target_point: int = 0
     #: S69 (a): re-solves for rotation that failed: the apertures followed the tracker.
     frames_rotation_unsolved: int = 0
+    #: S91: guided by 1 or 2 stars, own solve failed: the previous frame's solution.
+    frames_previous_solution: int = 0
     #: S67: frames with no detection (a target below SNR 3, or its zero point more than
     #: 1 mag from its median over the run): their points flagged suspect.
     frames_no_detection: int = 0
+    #: S89: stars without a proper motion because Gaia did not answer: measured at their
+    #: catalogue position.
+    stars_no_proper_motion: int = 0
 
     @property
     def ok(self) -> bool:
         return not self.error
 
 
-def _proper_motion_lookup(cfg_get) -> Callable[[TargetSet], list] | None:
+def _proper_motion_lookup(cfg_get, unanswered: list[str]) -> Callable[[TargetSet], list] | None:
     """S77 (release ``imaging_page._on_rerun_subs``): the Gaia DR3 sources of a set's
     VSX/VSP stars (``gaia_sources_for_set``, cached; online when the field-star
     catalogue is), or None without that core function (GUARD)."""
@@ -298,7 +308,7 @@ def _proper_motion_lookup(cfg_get) -> Callable[[TargetSet], list] | None:
     if lookup is None:
         return None
     allow = bool(cfg_get("catalog.field_stars_enabled", True))
-    return functools.partial(lookup, allow_network=allow)
+    return functools.partial(lookup, allow_network=allow, unanswered=unanswered)
 
 
 class BatchRun:
@@ -353,8 +363,11 @@ class BatchRun:
         self._rotation_attempted: float | None = None
         self._rotation_failed_logged = False
         self._frames_rotation_unsolved = 0
+        self._frames_previous_solution = 0
         self._stars_off_centre = 0
         self._off_centre_logged = False
+        self._repaired = RepairedPixels()  # S86
+        self._points_repaired = 0
         self._frames_no_target_point = 0
         # S77: the set measured (with the proper motions looked up at the start), and
         # that set at the date of the frame being measured; S78: the (lat, lon) of a
@@ -424,7 +437,9 @@ class BatchRun:
                 stars_off_centre=self._stars_off_centre,
                 frames_no_target_point=self._frames_no_target_point,
                 frames_rotation_unsolved=self._frames_rotation_unsolved,
+                frames_previous_solution=self._frames_previous_solution,
                 frames_no_detection=self._frames_no_detection,
+                stars_no_proper_motion=len(self._req.proper_motions_unanswered),
             )
             multi_filter = len({lc.filter_name for lc in curves.values()}) > 1
             for key in sorted(self._check_keys):
@@ -483,6 +498,12 @@ class BatchRun:
                     " (their rows flagged suspect)",
                     self._stars_off_centre,
                 )
+            if self._points_repaired:
+                logger.warning(
+                    "%d point(s) flagged suspect: the star was centred on a pixel the telescope"
+                    " repaired, which hides part of its light (S86)",
+                    self._points_repaired,
+                )
             if self._frames_no_target_point:
                 logger.warning(
                     "Batch photometry: %d frame(s) have no target point: every comparison"
@@ -517,6 +538,7 @@ class BatchRun:
                 stars_off_centre=self._stars_off_centre,
                 frames_no_target_point=self._frames_no_target_point,
                 frames_rotation_unsolved=self._frames_rotation_unsolved,
+                frames_previous_solution=self._frames_previous_solution,
                 frames_no_detection=self._frames_no_detection,
                 frames_header_airmass=self._frames_header_airmass,
                 frames_site_wrong=self._frames_site_wrong,
@@ -550,13 +572,15 @@ class BatchRun:
         params = self._req.params
         if hasattr(params, "with_frame"):
             # S73: the camera's measured e-/ADU (``frame_egain``) and, green-plane model,
-            # the read noise measured with it; S74: the frame's exposure, airmass, height.
-            params = params.with_frame(egain=egain, **self._read_scintillation(fpath))
+            # the read noise measured with it; S74: the frame's exposure, airmass, height;
+            # S90: its telescope's black level, aperture and linearity limit.
+            params = params.with_frame(egain=egain, **self._read_frame_inputs(fpath))
         elif egain is not None and egain != params.egain:  # GUARD: a core before S73
             params = replace(params, egain=egain)
         # S70 (with S69, GUARD): the frame's own e-/ADU in every SNR of the frame — the
         # tracker's anchors, the lock checks and the measurement (the measurement's only).
         self._params = params if core is not None else self._req.params
+        self._repaired.add(arr)
         green = green_plane(arr)
         # S77 (GUARD: ``TargetSet.at_jd``): proper motions at the frame's date.
         at_jd = getattr(self._base_set, "at_jd", None)
@@ -625,7 +649,15 @@ class BatchRun:
                 off_centre=True if s.key() in excluded else None,
             )
 
-        exclude = {"exclude": excluded} if core is not None else {}
+        repaired = self._repaired.stars_on(wcs, self._tset.stars)  # S86
+        if repaired:
+            self._points_repaired += len(repaired)
+            diag.record("event", frame=frame_no, what="repaired_pixel", stars=sorted(repaired))
+        comparisons = frozenset(s.key() for s in self._tset.by_role(ROLE_COMPARISON))
+        left_out, doubtful = ensemble_exclusion(  # S88
+            repaired, comparisons, excluded, params.min_comps
+        )
+        exclude: dict[str, Any] = {"exclude": left_out}
         if _MEASURE_TAKES_STAR_AIRMASS:
             # S74: each star's scintillation at the airmass its row gets (S66, S78).
             exclude["star_airmass"] = lambda star: self._airmass(jd, star)
@@ -651,7 +683,12 @@ class BatchRun:
                 )
         token = filter_token(filter_name)  # one curve per (star, filter): S49
         points = self._emit_points(
-            results, jd, curves, flagged=not anchored, token=token, off_centre=excluded
+            results,
+            jd,
+            curves,
+            flagged=not anchored or doubtful,
+            token=token,
+            off_centre=excluded | repaired,
         )
         self._judge_later(frame_no, fpath.name, results, points, excluded)
         return True
@@ -739,7 +776,9 @@ class BatchRun:
         self._reference_index = self._file_index
         self._rotation_attempted = None
         self._tracker = self._build_tracker(green)
-        self._tracker.update(green)
+        # S91: this frame's own solution has its rotation; 1 or 2 anchors would spoil it.
+        steady = len(self._anchor_stars) >= _LOCK_VERIFY_MIN_ANCHORS
+        self._tracker.update(green, allow_rotation=steady)
         return TrackedWCS(self._reference, self._tracker)
 
     def _resolve_rotation(self, green, wcs, diag, frame_no: int, fname: str):
@@ -829,15 +868,20 @@ class BatchRun:
         counted are those centred within 1 px (``offsets``). Returns ``(wcs, verified,
         offsets)``, the offsets of the frame's final solution."""
         n = self._centred_anchors(offsets)
+        fresh = self._tracker is not None and self._fresh(wcs)
         if (
             self._tracker is None
             or not self._anchor_stars
             or n >= _LOCK_VERIFY_MIN_ANCHORS
-            or self._fresh(wcs)
+            or (fresh and self._reference_index == self._file_index)
         ):
             self._unverified_logged = False
             return wcs, True, offsets
-        solution = self._solve(green, fname)
+        # S91: 1 or 2 anchors follow a shift, not the field's rotation: the frame's own
+        # solution first, the previous frame's only when it does not solve.
+        kept = (self._reference, self._reference_index, self._tracker, self._anchor_stars)
+        before = offsets
+        solution = self._solve(green, fname, flags=not fresh)
         if solution is not None:
             tracked = self._adopt(solution, green)
             offsets = self._centring(green, tracked)
@@ -849,7 +893,13 @@ class BatchRun:
                 self._unverified_logged = False
                 diag.record("event", frame=frame_no, what="lock_verified_by_solve", anchors=n)
                 return tracked, True, offsets
-            wcs = tracked
+            if not fresh:
+                wcs = tracked
+        if fresh:  # verified on the previous frame's solution (S56 as amended)
+            self._reference, self._reference_index, self._tracker, self._anchor_stars = kept
+            self._unverified_logged = False
+            self._frames_previous_solution += 1
+            return wcs, True, before
         self._frames_unverified += 1
         if not self._unverified_logged:
             self._unverified_logged = True
@@ -919,7 +969,7 @@ class BatchRun:
         self._anchor_stars = anchors
         xy = [wcs.world_to_pixel_deg(s.ra_deg, s.dec_deg) for s in anchors]
         h, w = green.shape
-        search_r = max(8.0, 2.0 * self._req.params.aperture_px(None))
+        search_r = tracker_search_r(self._req.params)
         return ApertureTracker(
             [(float(x), float(y)) for x, y in xy],
             frame_center=(w / 2.0, h / 2.0),
@@ -940,7 +990,8 @@ class BatchRun:
         (S67 may flag them)."""
         made: list[tuple[str, str, LcPoint]] = []
         for res in results:
-            # S69 (b): an off-centre comparison or check star's own row is suspect.
+            # S69 (b), S86: the row of a star off its aperture centre, or on a pixel the
+            # telescope repaired, is suspect.
             star_flagged = flagged or bool(off_centre and res.star.key() in off_centre)
             has_mag = res.diff is not None and res.diff.mag is not None
             has_ratio = res.relative is not None and res.relative.flux_ratio is not None
@@ -975,6 +1026,7 @@ class BatchRun:
                 ),
                 relative_flux=res.relative.flux_ratio if res.relative else None,
                 relative_flux_err=res.relative.flux_ratio_err if res.relative else None,
+                gain_status=self._params.gain_status,
             )
             lc = curves.setdefault(
                 key,
@@ -1089,6 +1141,7 @@ class BatchRun:
                     exc,
                 )
                 found = 0
+                self._req.proper_motions_unanswered[:] = [s.auid or s.display_name for s in missing]
             if found:
                 tset = copy
                 logger.info(
@@ -1184,7 +1237,7 @@ class BatchRun:
         """
         from astropy.io import fits
 
-        from argos.server.fits_source import _check_size
+        from argos.server.fits_source import _check_size, bayer_cards
 
         try:
             with fits.open(fpath) as hdul:
@@ -1197,6 +1250,7 @@ class BatchRun:
         if data is None:
             return None, None, None, filter_name
         arr = np.nan_to_num(np.asarray(data, dtype=np.float32))
+        arr, _ = on_green_diagonal(arr, *bayer_cards(header))
         jd = None
         date_str = str(header.get("DATE-OBS", "") or "")
         if "T" in date_str:  # a date without a time is not an epoch (not midnight)
@@ -1215,9 +1269,10 @@ class BatchRun:
         return arr, jd, frame_egain(header, egain_table), filter_name
 
     @staticmethod
-    def _read_scintillation(fpath: Path) -> dict:
-        """The frame's ``EXPTIME``, ``AIRMASS`` and ``SITEELEV`` for its scintillation
-        (S74, ``frame_scintillation_inputs``); empty when unreadable or (GUARD) before S74."""
+    def _read_frame_inputs(fpath: Path) -> dict:
+        """The frame's ``EXPTIME``, ``AIRMASS`` and ``SITEELEV`` for its scintillation, and
+        its telescope (S74, S90, ``frame_scintillation_inputs``); empty when unreadable or (GUARD) before S74.
+        """
         inputs = getattr(_core_params, "frame_scintillation_inputs", None)
         if inputs is None:
             return {}
@@ -1276,15 +1331,22 @@ def _engine_egain(hub: "Hub") -> float:
 
 
 def _frame_solver(
-    cfg_get, centre: tuple[float, float] | None, cancel: threading.Event, on_stage=None
+    cfg_get,
+    centre: tuple[float, float] | None,
+    cancel: threading.Event,
+    on_stage=None,
+    profile=None,
 ) -> Callable[[np.ndarray], object]:
-    """``batch_frame_solver`` through the cancellable ASTAP runner (S43/S58 re-solves)."""
+    """``batch_frame_solver`` through the cancellable ASTAP runner (S43/S58 re-solves).
+    ``profile``: the telescope the frames name (S90)."""
     from argos.core.imaging.astrometry_session import build_solve_settings, wcs_from_result
     from argos.server.field_solve import SolveCancelled, solve_green
 
     def solve(green):
         plane = np.asarray(green)
-        settings = build_solve_settings(cfg_get, plane.shape, live=True, mount_radec=centre)
+        settings = build_solve_settings(
+            cfg_get, plane.shape, live=True, mount_radec=centre, profile=profile
+        )
         settings.allow_blind_retry = False
         if on_stage is not None:
             on_stage("re-solving")
@@ -1418,18 +1480,34 @@ class RerunService:
         if reference == "solve" and not self._astap():
             return {
                 "code": "astap_missing",
-                "message": "ASTAP not found — set its path in Settings › Plate solving",
+                "message": "ASTAP not found — install it, or set its path, "
+                "in Settings › Plate solving",
             }
         return None
 
     def _params(self) -> PhotometryParams:
         return PhotometryParams.from_config(self._hub.config.get, egain=_engine_egain(self._hub))
 
+    def _params_of(self, params: PhotometryParams, path: Path) -> PhotometryParams:
+        """``params`` for one saved frame: its own e-/ADU and its telescope's constants."""
+        from astropy.io import fits
+
+        try:
+            header = fits.getheader(path)
+        except Exception:
+            return params
+        table = self._hub.config.get("camera.egain_table", {}) or {}
+        return params.with_frame(
+            egain=frame_egain(header, table), **BatchRun._read_frame_inputs(path)
+        )
+
     def plan(self, body: dict[str, Any]) -> dict[str, Any]:
         """``POST /api/review/rerun/plan``: what a start now would do; never writes."""
         session, frames_dir, mode, tset, reference, ref_frame = self._resolve(body)
         selection = self._discover(frames_dir, tset.object_name)
         params = self._params()
+        if selection.paths:  # S90: what its first frame is measured with
+            params = self._params_of(params, selection.paths[0])
         first = ref_frame or (selection.paths[0] if selection.paths else None)
         return {
             "session": str(session),
@@ -1515,6 +1593,7 @@ class RerunService:
             def stage(text: str) -> None:
                 ctx.progress(None, stage=text)
 
+            unanswered: list[str] = []
             request = BatchRequest(
                 fits_paths=paths,
                 wcs=wcs,
@@ -1525,8 +1604,15 @@ class RerunService:
                 site=site,
                 diagnostics=bool(diagnostics),
                 egain_table=egain_table,
-                solver=_frame_solver(cfg_get, _wcs_centre(wcs), ctx.cancel_event, stage),
-                proper_motions=_proper_motion_lookup(cfg_get),  # S77
+                solver=_frame_solver(
+                    cfg_get,
+                    _wcs_centre(wcs),
+                    ctx.cancel_event,
+                    stage,
+                    BatchRun._read_frame_inputs(paths[0]).get("profile"),
+                ),
+                proper_motions=_proper_motion_lookup(cfg_get, unanswered),  # S77
+                proper_motions_unanswered=unanswered,
             )
             ctx.progress(0, len(paths), stage="measuring", message=None)
             run = BatchRun(request, cancel=ctx.cancel_event, progress=progress)
@@ -1581,7 +1667,7 @@ class RerunService:
         from argos.core.imaging.astrometry_session import build_solve_settings, wcs_from_result
         from argos.server.field_solve import SolveCancelled, header_hint, solve_green
 
-        from argos.server.fits_source import FitsReadError, _check_size
+        from argos.server.fits_source import FitsReadError, _check_size, bayer_cards
 
         try:
             with fits.open(path) as hdul:
@@ -1593,9 +1679,14 @@ class RerunService:
             raise ApiError(400, "invalid_fits", f"{path.name}: {exc}") from exc
         except Exception as exc:
             raise ApiError(400, "invalid_fits", f"Could not read {path.name}: {exc}") from exc
+        arr, _ = on_green_diagonal(arr, *bayer_cards(header))
         green = green_plane(arr)
         settings = build_solve_settings(
-            self._hub.config.get, green.shape, live=False, mount_radec=header_hint(header)
+            self._hub.config.get,
+            green.shape,
+            live=False,
+            mount_radec=header_hint(header),
+            profile=profile_of_header(header),
         )
         try:
             result = solve_green(
@@ -1655,6 +1746,16 @@ class RerunService:
                 f" → {out_dir}.",
             )
         )
+        if result.stars_no_proper_motion:
+            notes.append(
+                (
+                    "warning",
+                    "Batch photometry: Gaia did not answer for"
+                    f" {plural(result.stars_no_proper_motion, 'star')}: without a proper motion"
+                    " they are measured at their catalogue position, which can move the"
+                    " magnitudes of a fast star by a few mmag. Re-run when Gaia answers (S89).",
+                )
+            )
         if result.frames_resolved:
             notes.append(
                 (
@@ -1698,6 +1799,15 @@ class RerunService:
                     f"Batch photometry: {plural(result.stars_off_centre, 'comparison/check measurement')}"
                     " more than 1 px from their aperture centre were left out of their frame's"
                     " ensemble; their points are flagged suspect (S69).",
+                )
+            )
+        if result.frames_previous_solution:
+            notes.append(
+                (
+                    "warning",
+                    f"Guided by 1 or 2 stars, {plural(result.frames_previous_solution, 'frame')} "
+                    "did not solve and used the previous frame's solution: if the field "
+                    "turned, the apertures are slightly off. Not flagged.",
                 )
             )
         if result.frames_rotation_unsolved:
@@ -1799,7 +1909,9 @@ class RerunService:
             "frames_rotation_solved": result.frames_rotation_solved,
             "stars_off_centre": result.stars_off_centre,
             "frames_rotation_unsolved": result.frames_rotation_unsolved,
+            "frames_previous_solution": result.frames_previous_solution,
             "frames_no_target_point": result.frames_no_target_point,
+            "stars_no_proper_motion": result.stars_no_proper_motion,
             "frames_no_detection": result.frames_no_detection,
             "frames_header_airmass": result.frames_header_airmass,
             "frames_site_wrong": result.frames_site_wrong,

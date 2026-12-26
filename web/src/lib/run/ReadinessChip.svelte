@@ -24,6 +24,8 @@
     error?: string | null;
     checking?: boolean;
     onrefresh?: () => void;
+    /** Run although the camera contradicts the telescope profile. */
+    onacceptprofile?: () => void;
     /** A run is engaged (its state word, "Running", "Paused"…): the checks are the running plan's,
      *  its own "running" line is left out. */
     running?: boolean | string;
@@ -33,7 +35,7 @@
     /** The draft's own start (unix s) and the clock: a start more than 24 h ahead reads "Scheduled". */
     draftStart?: { t: number; now: number } | null;
   }
-  let { preflight = null, items: given = null, error = null, checking = false, onrefresh, running = false, open = $bindable(false), preview = false, draftStart = null }: Props = $props();
+  let { preflight = null, items: given = null, error = null, checking = false, onrefresh, onacceptprofile, running = false, open = $bindable(false), preview = false, draftStart = null }: Props = $props();
 
   const items = $derived(runChecks(given ?? preflight?.checks ?? null, running !== false && running !== ''));
   const r = $derived(readiness(items, running, draftStart));
@@ -73,7 +75,7 @@
     {/if}
     {#if facts}<p class="facts num">{facts}</p>{/if}
     {#if items}
-      <PreflightList {items} />
+      <PreflightList {items} {onacceptprofile} />
     {:else if !error}
       <p class="none">Not checked yet.</p>
     {/if}

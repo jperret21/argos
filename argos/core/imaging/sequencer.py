@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
@@ -208,23 +209,41 @@ def light_filters_warning(plan: SequencePlan) -> str | None:
 _FRAME_OVERHEAD_S = 3.0
 
 
-def estimated_duration_s(plan: SequencePlan) -> float:
+def estimated_duration_s(plan: SequencePlan, overhead_s: float | None = None) -> float:
     """Rough pre-run duration: exposures + intervals + per-frame overhead.
 
     Autofocus passes and filter moves are not counted — the estimate is a
     floor, shown before the run so the user can sanity-check the night.
+
+    ``overhead_s`` (S96): what a frame of this telescope is known to take on top of
+    its exposure. A cadence shorter than the frame takes cannot be held, so the frame
+    counts then. None: 3 s, and the cadence as asked.
     """
-    per_pass = sum(
-        s.count
-        * (
-            s.cadence_s
-            if s.cadence_s is not None
-            else s.exposure_s + s.interval_s + _FRAME_OVERHEAD_S
-        )
-        for s in plan.steps
-        if s.enabled and s.count > 0
-    )
+    extra = _FRAME_OVERHEAD_S if overhead_s is None else overhead_s
+
+    def frame_s(s: SequenceStep) -> float:
+        if s.cadence_s is None:
+            return s.exposure_s + s.interval_s + extra
+        return s.cadence_s if overhead_s is None else max(s.cadence_s, s.exposure_s + extra)
+
+    per_pass = sum(s.count * frame_s(s) for s in plan.steps if s.enabled and s.count > 0)
     return per_pass * max(1, plan.repeat)
+
+
+#: Metadata key: when the run stops, whatever frames are left (a transit's coverage end).
+STOP_AT_KEY = "stop_at_utc"
+
+
+def planned_stop(metadata: dict) -> datetime | None:
+    """The plan's stop time (aware UTC), None without a readable one."""
+    text = metadata.get(STOP_AT_KEY)
+    if not isinstance(text, str):
+        return None
+    try:
+        when = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when.astimezone(timezone.utc) if when.tzinfo is not None else None
 
 
 def plan_to_dict(plan: SequencePlan) -> dict:

@@ -19,7 +19,7 @@
     "check now" glyph for both, next to what it checks). While the
     simulator is the link, an unreachable Seestar is "not in use", idle.
   - The ARGOS server line, with Retry when the link is down.
-  - Setup (Q-G11): one muted line while the observer code or ASTAP is
+  - Setup (Q-G11): one muted line while the observer code, ASTAP or its star database is
     missing, with one Settings link. The site has its home in the
     Instrument card (Q-C10), so it is not repeated here.
 -->
@@ -36,6 +36,7 @@
   import { tooltip } from '../components/tooltip';
   import DeviceMark from './DeviceMark.svelte';
   import {
+    alpacaHint,
     deviceAddress,
     firstRunChecklist,
     networkView,
@@ -138,12 +139,28 @@
   const net = $derived(networkView(app.network, app.clock, app.connectMode === 'alpaca'));
   const probed = $derived(app.network?.host ? `${app.network.host}:${app.network.port}` : null);
 
+  // -- Alpaca may be off on the telescope: say it before the first try --
+  const hint = $derived(
+    alpacaHint({
+      alpaca: app.connectMode === 'alpaca',
+      linked,
+      seestar: app.network?.seestar,
+      nothingFound: app.discoveryNote?.tone === 'warning',
+    }),
+  );
+
   // -- Setup (Q-G11): the site lives in the Instrument card -------------------
   // ASTAP counts as set when a path is configured or one is found on PATH (A81 auto-detect).
-  const checklist = $derived(firstRunChecklist(app.configValues, app.appInfo?.astap_configured || !!app.astap?.astap));
+  const checklist = $derived(
+    firstRunChecklist(
+      app.configValues,
+      app.appInfo?.astap_configured || !!app.astap?.astap,
+      app.astap?.database_found ?? null,
+    ),
+  );
   const missing = $derived(app.configValues ? checklist.filter((c) => !c.done && c.id !== 'site') : []);
   const setupText = $derived.by(() => {
-    const names = missing.map((c) => (c.id === 'obscode' ? 'observer code' : c.label));
+    const names = missing.map((c) => (c.id === 'obscode' ? 'observer code' : c.id === 'stardb' ? 'the ASTAP star database' : c.label));
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
     return `${list ? list.charAt(0).toUpperCase() + list.slice(1) : ''} ${names.length > 1 ? 'are' : 'is'} not set`;
   });
@@ -281,6 +298,11 @@
         onclick={() => void app.checkNetwork(false)}
       />
     </div>
+
+    {#if hint}
+      <span></span>
+      <p class="hint" class:warning={hint.tone === 'warning'} role="status">{hint.text}</p>
+    {/if}
 
     <span class="key" aria-hidden="true">Internet</span>
     <div class="row reach" aria-label="Internet: {net.internet.word}">
@@ -424,6 +446,15 @@
     margin: 0;
     color: var(--fg);
     font-size: var(--text-xs);
+  }
+
+  .hint {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+  }
+  .hint.warning {
+    color: var(--fg);
   }
 
   .job {
