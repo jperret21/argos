@@ -17,18 +17,27 @@ their flux conserved, so ``compute_hfd`` traces a V-curve) and the filter
 wheel (the Dark slot blocks the light: sky and stars vanish, the pedestal,
 read noise and hot pixels stay). The ``light`` flag of an exposure closes
 nothing, as on a Seestar. Offset shifts the pedestal by 2 ADU per unit.
+
+A :class:`LightPanel` can be laid on the lens (``camera.panel``, off by default, or
+``ARGOS_SIM_PANEL="brightness=20000,tilt=0.1,flicker=0.5"`` at start-up): it replaces the
+sky and the stars by a bright even light, for the flats of the Calibrate mode.
 """
 
 from __future__ import annotations
 
+import logging
 import math
+import os
 import threading
+from dataclasses import dataclass
 from typing import Callable
 
 import numpy as np
 
 from argos.server.devices.base import CameraLimits, ExposureCancelled
 from argos.server.state import SensorInfo
+
+logger = logging.getLogger(__name__)
 
 #: Zero-exposure level (ADU), as a bias frame would read.
 PEDESTAL_ADU = 1600.0
@@ -59,6 +68,55 @@ SIM_LIMITS = CameraLimits(
 SENSOR_TEMPERATURE_C = 21.0
 
 
+#: Period of the simulated panel's flicker (s, a 240 Hz screen dimmed by pulses), and the
+#: number of periods the line-by-line readout of one frame lasts (the bands seen).
+FLICKER_PERIOD_S = 1.0 / 240.0
+FLICKER_BANDS = 6.0
+#: Light lost at the corners of a frame by the simulated telescope itself.
+_VIGNETTING = 0.08
+
+
+@dataclass
+class LightPanel:
+    """A tablet lying on the lens. Change its fields at any time: the next frame follows."""
+
+    #: ADU/s at the reference gain, in the middle of the frame; 0 = no panel.
+    brightness: float = 0.0
+    #: How far it leans: one edge is closer than the other, ``1 / (1 + tilt·u)²``.
+    #: Mostly a slope, plus a curved part that a plane does not describe.
+    tilt: float = 0.0
+    #: Depth of its flicker (0 to 1). A longer exposure averages it out.
+    flicker: float = 0.0
+    #: Quarter turns it was given: the tilt follows, the vignetting does not.
+    turns: int = 0
+
+    @property
+    def on(self) -> bool:
+        return self.brightness > 0
+
+    @classmethod
+    def from_env(cls) -> "LightPanel":
+        """``ARGOS_SIM_PANEL``: ``name=value`` pairs; off when unset or not readable."""
+        text = os.environ.get("ARGOS_SIM_PANEL", "").strip()
+        try:
+            values = dict(pair.split("=", 1) for pair in text.split(",") if pair)
+            return cls(**{name.strip(): float(value) for name, value in values.items()})
+        except (TypeError, ValueError) as exc:
+            logger.warning("ARGOS_SIM_PANEL ignored: %s", exc)
+            return cls()
+
+    def light(self, height: int, width: int, exposure_s: float, phase: float) -> np.ndarray:
+        """Its light on the sensor (ADU at the reference gain, through the telescope)."""
+        y = np.linspace(-1.0, 1.0, height, dtype=np.float32)[:, None]
+        x = np.linspace(-1.0, 1.0, width, dtype=np.float32)[None, :]
+        along = (x, y, -x, -y)[int(self.turns) % 4]
+        even = (1.0 - _VIGNETTING * 0.5 * (x * x + y * y)) / (1.0 + self.tilt * along) ** 2
+        # What an exposure of many periods leaves of a flicker: P / (pi t).
+        depth = self.flicker * min(1.0, FLICKER_PERIOD_S / (math.pi * max(exposure_s, 1e-6)))
+        band = 1.0 + depth * np.sin(np.float32(math.pi * FLICKER_BANDS) * y + np.float32(phase))
+        return np.float32(self.brightness * exposure_s) * even * band
+
+
 class SimCamera:
     """Implements :class:`~argos.server.devices.base.CameraDevice`."""
 
@@ -85,6 +143,8 @@ class SimCamera:
         self._offset = REFERENCE_OFFSET
         #: Light flags of the exposures, newest last (tests read them).
         self.light_flags: list[bool] = []
+        #: The light panel lying on the lens (off: the sky is seen).
+        self.panel = LightPanel.from_env()
 
         rng = np.random.default_rng([self._seed, 0])
         self._star_x = rng.uniform(-_MARGIN_PX, self.width + _MARGIN_PX, n_stars)
@@ -221,14 +281,19 @@ class SimCamera:
         light = max(0.0, float(transmission))
         blur = max(1.0, float(fwhm_factor))
 
-        sky = np.float32(SKY_RATE_ADU_S * t * g * light)
-        img = np.empty((h, w), dtype=np.float32)
-        img[:] = sky * self._gradient
-
         dx, dy = self.drift(index)
         # Seeing varies a few percent from frame to frame.
         sigma = blur * max(0.5, FWHM_PX * (1.0 + 0.04 * rng.standard_normal()) / 2.3548)
-        for x0, y0, rate in zip(self._star_x, self._star_y, self._peak_rate):
+        stars = zip(self._star_x, self._star_y, self._peak_rate)
+        if self.panel.on:
+            phase = np.random.default_rng([self._seed, index, 2]).uniform(0.0, 2.0 * math.pi)
+            img = (self.panel.light(h, w, t, phase) * (g * light)).astype(np.float32)
+            stars = ()  # the panel covers the lens
+        else:
+            sky = np.float32(SKY_RATE_ADU_S * t * g * light)
+            img = np.empty((h, w), dtype=np.float32)
+            img[:] = sky * self._gradient
+        for x0, y0, rate in stars:
             # Defocus spreads the same flux over blur² more area.
             peak = rate * t * g * light / (blur * blur)
             if peak < 1.0:
