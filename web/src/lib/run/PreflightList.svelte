@@ -6,10 +6,11 @@
 -->
 <script lang="ts">
   import type { PreflightItem } from '../api/sequence';
+  import Button from '../components/Button.svelte';
   import LevelMark from './LevelMark.svelte';
   import { checkMessage, checkName, LEVEL_WORD, sortPreflight } from './run';
 
-  let { items }: { items: readonly PreflightItem[] } = $props();
+  let { items, onacceptprofile }: { items: readonly PreflightItem[]; onacceptprofile?: () => void } = $props();
   const rows = $derived(sortPreflight(items));
 </script>
 
@@ -21,7 +22,11 @@
         <LevelMark level={it.level} />
         <span class="word">{LEVEL_WORD[it.level]}</span>
         <span class="name">{checkName(it)}</span>
-        <span class="msg" title={checkMessage(it) !== it.message ? it.message : undefined}>{checkMessage(it)}</span>
+        <span class="msg" title={checkMessage(it) !== it.message ? it.message : undefined}>{checkMessage(it)}
+          {#if onacceptprofile && it.id === 'profile' && it.level === 'block'}
+            <span class="act" data-no-autofocus><Button label="Run anyway" size="s" onclick={onacceptprofile} /></span>
+          {/if}
+        </span>
       </li>
     {/each}
   </ul>
@@ -70,6 +75,10 @@
   .msg {
     color: var(--text-muted);
     overflow-wrap: anywhere;
+  }
+  .act {
+    display: block;
+    margin-top: var(--space-1);
   }
   .l-block .msg {
     color: var(--fg);

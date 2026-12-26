@@ -287,7 +287,7 @@ def test_lightcurve_csv_round_trip(tmp_path) -> None:
     path = tmp_path / "sub" / "photometry.csv"
     lc.to_csv(path)
     rows = list(csv.reader(path.open()))
-    assert rows[0][0] == "jd_utc" and rows[0][-1] == "suspect"
+    assert rows[0][0] == "jd_utc" and rows[0][-1] == "gain_status"
     assert "bjd_tdb" in rows[0]
     assert "suspect" in rows[0]  # the PSF-support flag reaches the export
     assert len(rows) == 3  # header + 2 points
@@ -735,10 +735,10 @@ def test_black_level_comes_from_the_profile_s72() -> None:
     from argos.core.hardware import catalog
     from argos.core.photometry.params import PhotometryParams
 
-    assert catalog.get("s30pro").black_level_adu == 1024.0
+    assert catalog.get("s30pro").black_level_adu == 1072.0
     assert _DEFAULTS["photometry"]["noise_model"] == "green_plane"
     defaults = PhotometryParams.from_config(lambda key, default=None: default, egain=0.8)
-    assert (defaults.black_adu, defaults.plane_pixels) == (1024.0, 2)
+    assert (defaults.black_adu, defaults.plane_pixels) == (1072.0, 2)
 
     def model(name, profile=None):
         def cfg(key, default=None):
@@ -755,7 +755,7 @@ def test_black_level_comes_from_the_profile_s72() -> None:
         0.0,
         0.0,
     )
-    assert (model("green_plane").black_adu, model("green_plane").plane_pixels) == (1024.0, 2)
+    assert (model("green_plane").black_adu, model("green_plane").plane_pixels) == (1072.0, 2)
     assert (model("green_plane", "s50").black_adu, model("green_plane", "s50").plane_pixels) == (
         0.0,
         2,
@@ -797,7 +797,7 @@ def test_an_s30_pro_frame_at_gain_80_uses_the_measured_egain_s73() -> None:
         value = frame_egain(_s30pro_header(80, written, comment))
         assert value == pytest.approx(0.228)
         assert value.source == "S30 Pro PTC"  # the chain records where it came from
-        assert value.read_noise_e == pytest.approx(2.6)
+        assert value.read_noise_e == pytest.approx(4.2)
     # the observer's own table still comes first; an EGAIN that table wrote is kept
     assert frame_egain(_s30pro_header(80, 0.8), {"80": 0.25}) == 0.25
     kept = frame_egain(_s30pro_header(80, 0.31, "egain_table"))
@@ -826,7 +826,7 @@ def test_other_gains_scale_by_the_sensors_0p1_db_steps_s73() -> None:
     assert at_100 == pytest.approx(0.181, abs=0.001)
     # the read noise measured at gain 80 (the owner's decision, S73 amended: the
     # 1.5 e- Settings default gave the gain-65 light 0.79 of its measured sky sigma)
-    assert at_100.source == "S30 Pro PTC scaled" and at_100.read_noise_e == pytest.approx(2.6)
+    assert at_100.source == "S30 Pro PTC scaled" and at_100.read_noise_e == pytest.approx(4.2)
     assert frame_egain(_s30pro_header(300, 0.4, "IMX585 ref")) == 0.4
     live = camera_egain.live(300, driver=0.42, profile=s30pro)
     assert live == 0.42 and live.source == "driver"
@@ -858,7 +858,7 @@ def test_a_scaled_gain_is_logged_scaled_not_measured_except_where_checked_s73(ca
 
 def test_the_read_noise_follows_the_frames_egain_whatever_the_path_s73() -> None:
     """S73 amended (technical review): ``with_frame`` kept the base params' read noise
-    when the frame's e-/ADU carried none, so one frame at a gain above 251 had 2.6 e- in
+    when the frame's e-/ADU carried none, so one frame at a gain above 251 had 4.2 e- in
     a re-run with the Camera form at 80 and the Settings 1.5 e- with the form at 300.
     The frame's e-/ADU now brings its measured read noise, else the Settings one."""
     from argos.core.hardware import catalog
@@ -874,9 +874,9 @@ def test_the_read_noise_follows_the_frames_egain_whatever_the_path_s73() -> None
     for base in (at_80, at_100, at_300):
         params = PhotometryParams.from_config(cfg, egain=base)
         assert params.with_frame(egain=at_300).read_noise_e == 1.5
-        assert params.with_frame(egain=at_100).read_noise_e == pytest.approx(2.6)
+        assert params.with_frame(egain=at_100).read_noise_e == pytest.approx(4.2)
     assert PhotometryParams.from_config(cfg, egain=at_300).read_noise_e == 1.5
-    assert PhotometryParams.from_config(cfg, egain=at_100).read_noise_e == pytest.approx(2.6)
+    assert PhotometryParams.from_config(cfg, egain=at_100).read_noise_e == pytest.approx(4.2)
 
 
 def test_the_observers_photon_transfer_file_comes_before_the_profile_s73(
@@ -958,7 +958,7 @@ def test_the_model_sky_sigma_is_the_measured_one_s72_s73() -> None:
     ):
         egain = frame_egain(_s30pro_header(80, written))
         params = PhotometryParams.from_config(lambda key, default=None: default, egain=egain)
-        assert params.read_noise_e == pytest.approx(2.6)  # measured with the e-/ADU
+        assert params.read_noise_e == pytest.approx(4.2)  # measured with the e-/ADU
         model = sky_sigma_adu(
             level,
             egain=params.egain,
@@ -1157,3 +1157,45 @@ def test_an_aperture_or_annulus_off_the_frame_is_not_measured_s81() -> None:
     for x, y in ((40.0, 9.0), (9.0, 30.0), (70.0, 30.0), (40.0, 50.0)):
         assert phot(x, y) is not None, (x, y)
     assert measure_aperture(green, float("nan"), 30.0, 5, 6, 9) is None
+
+
+def test_the_saturation_limit_is_the_profile_s_unless_the_observer_set_one(monkeypatch):
+    """It was read from the Qt app's copy, 50000 whatever the telescope."""
+    import dataclasses
+
+    from argos.core.hardware import catalog
+    from argos.core.photometry.params import PhotometryParams
+
+    other = dataclasses.replace(catalog.S50, linearity_max_adu=42000)
+    monkeypatch.setitem(catalog.PROFILES, "s50", other)
+    config = {"hardware.profile": "s50", "camera.linearity_max_adu": 50000}
+    assert PhotometryParams.from_config(config.get).sat_adu == 42000
+    config["hardware.overrides"] = {"linearity_max_adu": 39000}
+    assert PhotometryParams.from_config(config.get).sat_adu == 39000
+
+
+def test_a_telescope_with_no_known_sensor_borrows_no_gain(tmp_path, monkeypatch, caplog) -> None:
+    """The S50 Pro took the IMX585's 1.723 e-/ADU without a word (review of 0.5.1)."""
+    import json
+
+    from argos.core.hardware import catalog
+    from argos.core.hardware import egain as camera_egain
+    from argos.core.imaging import imx585
+
+    monkeypatch.setattr(imx585, "_USER_CALIB_PATH", tmp_path / "camera_calibration.json")
+    monkeypatch.setattr(camera_egain, "_warned", set())
+    s50_pro = catalog.get("s50pro")
+    unknown = camera_egain.live(80, profile=s50_pro)
+    assert (unknown, unknown.source) == (1.0, camera_egain.SOURCE_UNKNOWN)
+    assert "not known" in caplog.text and "camera_calibration_s50pro.json" in caplog.text
+
+    caplog.clear()
+    assert camera_egain.live(100, driver=0.8, profile=s50_pro).source == "driver"
+    assert "unverified" in caplog.text
+
+    # the observer's own measurement comes first, for them too
+    (tmp_path / "camera_calibration_s50pro.json").write_text(
+        json.dumps({"80": {"egain": 0.1, "rdnoise": 3.0}})
+    )
+    own = camera_egain.live(80, driver=0.8, profile=s50_pro)
+    assert (own, own.source, own.read_noise_e) == (0.1, "s50pro PTC file", 3.0)

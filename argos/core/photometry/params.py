@@ -17,6 +17,7 @@ from typing import Callable
 
 from argos.core.catalog.targets import TargetSet, TargetStar
 from argos.core.hardware import egain as camera_egain
+from argos.core.hardware.profile import TelescopeProfile
 from argos.core.photometry.aperture import GREEN_PIXELS
 from argos.core.photometry.session import TargetResult, measure_targets
 from argos.core.photometry.uncertainty import OSBORN_CY, scintillation_sigma
@@ -94,6 +95,9 @@ class PhotometryParams:
     site_height_m: float | None = None
     exposure_s: float | None = None
     airmass: float | None = None
+    #: S90: ``sat_adu`` is the observer's Linearity limit, kept whatever telescope a
+    #: frame names (False: the telescope profile's, replaced by ``with_frame``).
+    sat_is_setting: bool = False
 
     @classmethod
     def from_config(
@@ -114,7 +118,7 @@ class PhotometryParams:
             read_noise = float(measured_rn)
         return cls(
             aperture_min_px=float(cfg("photometry.aperture_min_px", 4)),
-            aperture_fwhm_mult=float(cfg("photometry.aperture_fwhm_mult", 2.5)),
+            aperture_fwhm_mult=float(cfg("photometry.aperture_fwhm_mult", 1.8)),
             annulus_in_px=float(cfg("photometry.annulus_in_px", 8)),
             annulus_out_px=float(cfg("photometry.annulus_out_px", 12)),
             egain=(
@@ -122,7 +126,8 @@ class PhotometryParams:
             ),
             read_noise_e=read_noise,
             read_noise_setting_e=float(cfg("photometry.read_noise_e", 1.5)),
-            sat_adu=float(cfg("camera.linearity_max_adu", 50000)),
+            sat_adu=linearity_limit(cfg),
+            sat_is_setting=_linearity_setting(cfg) is not None,
             band=str(cfg("photometry.default_band", "TG") or "TG"),
             min_comps=int(cfg("photometry.min_comparisons", 2)),
             track_apertures=bool(cfg("photometry.track_apertures", True)),
@@ -138,6 +143,12 @@ class PhotometryParams:
         """Where the e-/ADU came from (``hardware.egain``), when known."""
         return getattr(self.egain, "source", None)
 
+    @property
+    def gain_status(self) -> str:
+        """How far ``egain``, and so the errors, can be trusted (``Egain.status``, S90);
+        empty for a plain number."""
+        return getattr(self.egain, "status", "")
+
     def with_frame(
         self,
         *,
@@ -145,12 +156,21 @@ class PhotometryParams:
         exposure_s: float | None = None,
         airmass: float | None = None,
         site_height_m: float | None = None,
+        profile: TelescopeProfile | None = None,
     ) -> "PhotometryParams":
-        """These params for one frame: its own e-/ADU (and, green-plane model, the
+        """These params for one frame: its telescope's black level, aperture and linearity
+        limit (S90: the frame's, never the active profile's; the observer's own limit is
+        kept), its own e-/ADU (and, green-plane model, the
         read noise measured with it, else the Settings one: never the read noise of
         the e-/ADU it replaces), exposure, airmass and site height. A None keeps the
         current value."""
         changes: dict = {}
+        if profile is not None:
+            if self.plane_pixels > 1:  # the green-plane model
+                changes["black_adu"] = float(profile.black_level_adu)
+                changes["aperture_mm"] = float(profile.aperture_mm)
+            if not self.sat_is_setting:
+                changes["sat_adu"] = float(profile.linearity_max_adu)
         if egain is not None and (
             egain != self.egain or getattr(egain, "source", None) != self.egain_source
         ):
@@ -216,6 +236,19 @@ def _profile(cfg: Callable[[str, object], object]):
     return catalog.get(str(key or "")) or catalog.DEFAULT_PROFILE
 
 
+def linearity_limit(cfg: Callable[[str, object], object]) -> float:
+    """Peak (ADU) above which a star is flagged saturated: the observer's Linearity limit,
+    else the telescope profile's (never the Qt app's ``camera.linearity_max_adu`` copy)."""
+    value = _linearity_setting(cfg)
+    return value if value is not None else float(_profile(cfg).linearity_max_adu)
+
+
+def _linearity_setting(cfg: Callable[[str, object], object]) -> float | None:
+    overrides = cfg("hardware.overrides", {})
+    value = overrides.get("linearity_max_adu") if isinstance(overrides, dict) else None
+    return float(value) if value else None
+
+
 def profile_black_level(cfg: Callable[[str, object], object]) -> float:
     """Black level (ADU) of the telescope profile the config names (S72)."""
     return float(_profile(cfg).black_level_adu)
@@ -244,8 +277,9 @@ def frame_egain(header, table=None) -> float | None:
 
 
 def frame_scintillation_inputs(header) -> dict:
-    """A saved frame's ``EXPTIME``, ``AIRMASS`` and ``SITEELEV`` (S74), for
-    :meth:`PhotometryParams.with_frame`; None for what the header lacks."""
+    """A saved frame's ``EXPTIME``, ``AIRMASS`` and ``SITEELEV`` (S74), and the profile of
+    the telescope its ``TELESCOP`` names (S90), for :meth:`PhotometryParams.with_frame`;
+    None for what the header lacks."""
 
     def number(key, lo):
         value = header.get(key)
@@ -261,6 +295,7 @@ def frame_scintillation_inputs(header) -> dict:
         "exposure_s": number("EXPTIME", 0.0),
         "airmass": number("AIRMASS", 1.0),
         "site_height_m": number("SITEELEV", -500.0),
+        "profile": camera_egain.profile_of_header(header),
     }
 
 

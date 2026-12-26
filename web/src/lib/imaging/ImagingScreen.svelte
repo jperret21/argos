@@ -106,6 +106,7 @@
   import FieldBand from './field/FieldBand.svelte';
   import FocusBand from './modes/FocusBand.svelte';
   import FramingBand from './modes/FramingBand.svelte';
+  import CalibratePanel from '../calibrate/CalibratePanel.svelte';
   import { BAND, bandLayout, bandMax, DRAWER_TABS, drawerHeight, layoutCost, RAIL, type CardId, type DrawerTab } from './modes/layout';
   import ModeSuggestion from './modes/ModeSuggestion.svelte';
   import MountCard from './MountCard.svelte';
@@ -154,7 +155,7 @@
   const layout = $derived(ws.layout);
   const center = $derived({ width: centerW, height: centerH });
   const drawerH = $derived(drawerHeight(layout, centerH));
-  const band = $derived(bandLayout(center, displayed, drawerH, layout.bandOpen, layout.bandH));
+  const band = $derived(bandLayout(center, displayed, drawerH, ws.bandShown, layout.bandH));
   /** The height that fits the image (the band's detent and its reset value). */
   const bandFit = $derived(bandLayout(center, displayed, drawerH, true, null).height);
   const railW = $derived(layout.railOpen ? layout.railW : 0);
@@ -266,7 +267,7 @@
     return cursorReadout(p, s ? { ra: formatRA(s.raHours), dec: formatDec(s.decDeg, 1) } : null);
   });
   const mini = $derived(
-    showMiniHistogram(ws.mode, layout.bandOpen) ? miniHistogram(app.shown?.histogram ?? null, app.levels) : null,
+    showMiniHistogram(ws.mode, ws.bandShown) ? miniHistogram(app.shown?.histogram ?? null, app.levels) : null,
   );
 
   // -- Band content ---------------------------------------------------------------
@@ -459,6 +460,16 @@
       if (s && runStarted(prevRun, s)) ws.suggest('run', runSuggestion(s));
       else if (ws.suggestion?.mode === 'run' && !isEngaged(s)) ws.dismissSuggestion();
       prevRun = s;
+    });
+  });
+
+  // Darks and flats wait for the observer's hands while another mode is on screen: say so, once.
+  const cal = app.calibrate;
+  $effect(() => {
+    const waiting = cal.record?.state === 'waiting' && !app.stale;
+    untrack(() => {
+      if (waiting) ws.suggest('calibrate', 'The flats need you');
+      else if (ws.suggestion?.mode === 'calibrate') ws.dismissSuggestion();
     });
   });
 
@@ -738,6 +749,7 @@
       r.handle('observe.mode.focus', () => ws.setMode('focus')),
       r.handle('observe.mode.field', () => ws.setMode('field')),
       r.handle('observe.mode.run', () => ws.setMode('run')),
+      r.handle('observe.mode.calibrate', () => ws.setMode('calibrate')),
       r.handle('field.solve', () => void app.identifyField()),
       r.handle('field.grid', () => {
         if (field.solved) field.toggle('grid');
@@ -893,6 +905,9 @@
                     : 'Link: the built-in simulator.'} The telescope profile and each device are on the Connection screen.
                 </p>
                 <div class="cta">{@render connectButton()}{@render openConnection()}</div>
+              {:else if ws.mode === 'calibrate'}
+                <!-- No second call to action: the panel below holds the only buttons to press. -->
+                <p class="hint">Each frame appears here.</p>
               {:else}
                 <Icon name="capture" size={48} />
                 <p class="title">Ready for a first frame</p>
@@ -1003,7 +1018,7 @@
         {/if}
       </div>
 
-      {#if layout.bandOpen && band.height > 0}
+      {#if ws.bandShown && band.height > 0}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (a focusable separator is the WAI-ARIA window splitter) -->
         <div
           class="hsep"
@@ -1034,7 +1049,7 @@
             compact={band.compact}
             userHeight={layout.bandH}
             hideKey={app.shortcuts.keyFor('view.levels')}
-            onhide={() => ws.toggleBand()}
+            onhide={ws.mode === 'calibrate' ? undefined : () => ws.toggleBand()}
             onfit={() => ws.setBandHeight(null)}
           >
             {#snippet tools()}
@@ -1044,7 +1059,8 @@
                 <!-- The live curve's tools (time axis, zoom and its state, U, M), so the plot keeps the band's height. -->
                 <CurveTools view={bandCurve} variant="band" />
               {/if}
-              <ViewOptions
+              {#if ws.mode !== 'calibrate'}
+                <ViewOptions
                 tools={app.viewTools}
                 {kind}
                 rotation={app.rotation}
@@ -1053,6 +1069,7 @@
                 threshold={limits.fullWell}
                 saturationKey={app.shortcuts.keyFor('view.saturation')}
               />
+              {/if}
             {/snippet}
             {#snippet children({ height, compact })}
               {#if ws.mode === 'field'}
@@ -1084,6 +1101,21 @@
                   baselines={app.attention.baselines}
                   onrule={(rule) => app.openSettings('alerts', ruleKey(rule))}
                   emptyText={photTarget ? photLine.text : PICK_TARGET}
+                />
+              {:else if ws.mode === 'calibrate'}
+                <!-- Darks and flats, one instruction at a time (lib/calibrate). -->
+                <CalibratePanel
+                  record={cal.record}
+                  stale={app.stale}
+                  unsupported={cal.unsupported}
+                  refused={cal.refused}
+                  busy={cal.busy}
+                  read={cal.read}
+                  {compact}
+                  onstart={(kind) => void cal.start(kind)}
+                  onnext={() => void cal.next()}
+                  onstop={() => void cal.stop()}
+                  onclose={() => cal.close()}
                 />
               {:else if ws.mode === 'focus'}
                 <FocusBand
@@ -1300,6 +1332,7 @@
                   wrap={app.wrapup.view}
                   objectName={seqStore.state?.object_name ?? null}
                   mount={app.mountReady && app.events.mount ? { state: app.events.mount.state, tracking: app.events.mount.tracking } : null}
+                  oncalibrate={() => ws.setMode('calibrate')}
                   onprepare={() => app.prepareCalibration()}
                   onpark={() => app.park()}
                   parkReason={app.canMount ? null : 'The mount is not connected'}

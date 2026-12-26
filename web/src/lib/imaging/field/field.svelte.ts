@@ -169,7 +169,7 @@ export type RoleSubject =
 
 const LAYERS_PREF = 'argos.field.layers';
 /** Framing and Focus keep their own layer choices (the image is the hero there). */
-const QUIET_MODES = ['framing', 'focus'] as const;
+const QUIET_MODES = ['framing', 'focus', 'calibrate'] as const;
 type LayerScope = 'field' | (typeof QUIET_MODES)[number];
 const scopeOf = (mode: string): LayerScope => ((QUIET_MODES as readonly string[]).includes(mode) ? (mode as LayerScope) : 'field');
 const prefKey = (scope: LayerScope) => (scope === 'field' ? LAYERS_PREF : `${LAYERS_PREF}.${scope}`);
@@ -195,7 +195,7 @@ export class FieldStore {
   /** The Observe mode on screen: Framing and Focus have their own layer toggles. */
   mode: string = $state('field');
   /** Layer and display toggles per mode scope (localStorage, Q5). */
-  private byScope: Record<LayerScope, Visibility> = $state({ field: defaultVisibility(), framing: quietVisibility(), focus: quietVisibility() });
+  private byScope: Record<LayerScope, Visibility> = $state({ field: defaultVisibility(), framing: quietVisibility(), focus: quietVisibility(), calibrate: quietVisibility() });
   /** Gaia display depth (`catalog.display_mag_limit`): the layers' value until the config says. */
   gLimit: number | null = $state(null);
   /** Current hover link. */
@@ -225,7 +225,8 @@ export class FieldStore {
     const field = { ...defaultVisibility(), ...loadPref(LAYERS_PREF, isVisibility, {}, this.store) };
     const framing = { ...quietVisibility(), ...loadPref(prefKey('framing'), isVisibility, {}, this.store) };
     const focus = { ...quietVisibility(), ...loadPref(prefKey('focus'), isVisibility, {}, this.store) };
-    this.byScope = { field, framing, focus };
+    const calibrate = { ...quietVisibility(), ...loadPref(prefKey('calibrate'), isVisibility, {}, this.store) };
+    this.byScope = { field, framing, focus, calibrate };
   }
 
   /** Layer and display toggles of the mode on screen. */

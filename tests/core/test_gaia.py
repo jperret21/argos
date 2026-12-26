@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from requests import HTTPError
 
 from argos.core.catalog import gaia
 from argos.core.catalog.aavso import CatalogError
@@ -133,3 +134,27 @@ def test_a_set_lookup_stops_asking_the_archive_after_a_failure_s77(monkeypatch) 
     asked.clear()
     assert gaia.gaia_sources_for_set(tset, cancel=lambda: len(asked) >= 2) == []
     assert len(asked) == 2
+
+
+def test_a_refused_proper_motion_query_is_asked_again_and_a_silence_is_named_s89(monkeypatch):
+    """2026-12-26: Gaia answered 503 between two good answers; the re-run said nothing."""
+    from argos.core.catalog import gaia
+    from argos.core.catalog.targets import ROLE_COMPARISON, TargetSet, TargetStar
+
+    def star(name, ra):
+        return TargetStar(ROLE_COMPARISON, ra, 42.0, auid=name, source="vsp")
+
+    tset = TargetSet(object_name="X", stars=[star("A", 10.0), star("B", 20.0)])
+    monkeypatch.setattr(gaia, "PROPER_MOTION_RETRY_S", (0.0, 0.0))
+    refusals = {10.0: 1, 20.0: 9}
+
+    def cone(ra, dec, *_a, allow_network, **_k):
+        if refusals[ra] and allow_network:
+            refusals[ra] -= 1
+            raise gaia.CatalogError("503") from HTTPError("503")
+        return [f"near {ra}"] if ra == 10.0 else []
+
+    monkeypatch.setattr(gaia, "gaia_cone_search", cone)
+    unanswered: list[str] = []
+    assert gaia.gaia_sources_for_set(tset, unanswered=unanswered) == ["near 10.0"]
+    assert unanswered == ["B"] and refusals[20.0] == 6

@@ -21,7 +21,9 @@ lookup, other name lookups through CDS, NASA ephemerides and the site search
 need internet at their first use; successful catalogue results are cached. A
 field already prepared at home keeps its variables and comparison stars with
 no internet at all. When the network is down, ARGOS serves the cached result
-and says so in the log.
+and says so in the log; since 0.5.1 also when the telescope points up to half a
+field radius away from the saved field (about 1.1° on an S30 Pro), where stars at
+the frame's edge may be missing.
 
 The status bar shows a **Seestar** and a **Net** mark. ARGOS checks the
 Seestar every 10 s; it never probes the internet in the background, so the

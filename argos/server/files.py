@@ -38,13 +38,14 @@ import numpy as np
 from argos.core import catalog as core_catalog
 from argos.core.catalog.targets import ROLE_TARGET, TargetSet
 from argos.core.hardware import active
+from argos.core.hardware.egain import profile_of_header
 from argos.core.imaging.astrometry_session import (
     build_solve_settings,
     full_res_scale,
     overlay_for,
     wcs_from_result,
 )
-from argos.core.imaging.green import green_plane
+from argos.core.imaging.green import green_plane, on_green_diagonal
 from argos.core.imaging.metrics import TRACK_SNAP_SEARCH, arcsec_per_green_px
 from argos.core.imaging.platesolve import format_dec_dms, format_ra_hms
 from argos.server import field_catalog as fc
@@ -67,6 +68,7 @@ from argos.server.fits_source import (
     MAX_ELEMENTS,
     MAX_SIDE,
     FitsReadError,
+    bayer_cards,
     load_fits_frame,
 )
 from argos.server.frames import encode_frame
@@ -457,10 +459,13 @@ class FileService:
         # A calibrated float frame in [0, 1] (Siril) is scaled as the display does
         # (fits_source._to_uint16), else ASTAP would see a black plane.
         arr, _scaled = to_counts(arr)
+        arr, _bayer = on_green_diagonal(arr, *bayer_cards(header))
         green = np.clip(green_plane(arr), 0, 65535)
         gs = (int(green.shape[0]), int(green.shape[1]))
         hint = header_hint(header)
-        settings = build_solve_settings(self._cfg, gs, live=False, mount_radec=hint)
+        settings = build_solve_settings(
+            self._cfg, gs, live=False, mount_radec=hint, profile=profile_of_header(header)
+        )
         hint_text = (
             f"(hint RA {hint[0]:.3f}h Dec {hint[1]:+.2f}° from the FITS header)"
             if hint

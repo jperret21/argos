@@ -62,6 +62,8 @@ WRITE_JOBS = frozenset({"export", "support_bundle", "rerun"})
 _JOB_TEXT = {
     "discovery": "Searching the network for devices.",
     "site_search": "Searching for a place.",
+    "astap_install": "Installing ASTAP.",
+    "star_database": "Downloading the ASTAP star database.",
     "field_solve": "Plate-solving the frame.",
     "file_solve": "Plate-solving a file.",
     "file_catalogue": "Querying the catalogue for a file.",

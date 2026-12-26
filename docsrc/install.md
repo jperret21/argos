@@ -109,15 +109,21 @@ internet during the night: see {doc}`field_connectivity`.
 ## 2. Install ASTAP and a star database
 
 ARGOS does not bundle a plate solver, and without one it cannot identify a
-field, so it cannot do photometry. [ASTAP](https://www.hnsky.org/astap.htm) is
-free.
+field, so it cannot do photometry. [ASTAP](https://www.hnsky.org/astap.htm), by
+Han Kleijn, is free (MPL 2.0).
 
-**Two separate downloads, and you need both:**
+**The short way: Settings › Plate solving › Install ASTAP.** One press downloads
+the program and its D05 star database (about 100 MB) from the ASTAP project, and
+puts them where ARGOS finds them. Do it at home: the Seestar's own Wi-Fi has no
+internet.
+
+**By hand, you need two separate downloads:**
 
 1. the ASTAP program for your platform;
-2. one **star database**.
+2. one **star database**. With the program alone installed, the same page offers
+   **Download star database** (D05).
 
-```{admonition} Which database? D50.
+```{admonition} Installing one yourself? D50.
 :class: important
 
 ASTAP publishes several, distinguished by star density rather than magnitude:
@@ -126,7 +132,8 @@ D05, D20, D50, D80 (general purpose), V50 (with Johnson-V magnitudes), G05
 
 Every Seestar profile has a field between 0.7° and 4.0° (the S50's 0.72° ×
 1.28° to the S30 Pro's 2.24° × 3.99°), which lands in the range ASTAP solves
-from the D-series. **D50 is the right default.** Take D20 if disk space is
+from the D-series. ASTAP accepts any of them from 0.6°, D05 being the smallest and D80 the
+largest. **D50 is a good choice** for a manual install. Take D20 if disk space is
 tight; D80 is larger (about 1.25 GB) with no disadvantage but its size. Do not
 take G05 or W08: they are for fields far outside this range.
 ```

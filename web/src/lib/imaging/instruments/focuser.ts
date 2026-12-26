@@ -56,6 +56,7 @@ export function queuedDelta(f: FocuserView, localPending = 0): number {
 /** Why manual motion (Out, In, Go to) cannot be sent now, or null. */
 export function manualReason(f: FocuserView | null | undefined, af?: AutofocusView | null): string | null {
   if (!focuserOnline(f)) return 'Connect the focuser first';
+  if (f!.locked_by === 'calibrate') return 'Darks or flats are being taken';
   if (f!.locked_by === 'autofocus' || autofocusActive(af)) {
     return af?.state === 'stopping' ? 'Autofocus is returning the focuser to its start' : 'Autofocus owns the focuser';
   }

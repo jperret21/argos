@@ -95,7 +95,7 @@
         <li>
           <span>01</span>
           <strong>Install ASTAP</strong>
-          <p>ARGOS does not bundle it. Install the <a href="https://www.hnsky.org/astap.htm" target="_blank" rel="noopener">ASTAP</a> executable <em>and</em> one of its star databases: they are separate downloads, and plate solving needs both.</p>
+          <p>ARGOS does not bundle it. In 0.5.0, install the <a href="https://www.hnsky.org/astap.htm" target="_blank" rel="noopener">ASTAP</a> executable <em>and</em> one of its star databases yourself: they are separate downloads, and plate solving needs both. From 0.5.1, ARGOS downloads both for you: <b>Settings › Plate solving › Install ASTAP</b>.</p>
         </li>
         <li>
           <span>02</span>
@@ -110,7 +110,7 @@
         <li>
           <span>04</span>
           <strong>Start the telescope in the Seestar app</strong>
-          <p>Every night begins in the official app: power and initialise the Seestar, complete its GoTo calibration and the first focus there. Then, on the <b>Connection</b> screen, choose <b>Seestar (Alpaca)</b>: <code>10.0.0.1</code>, port <code>32323</code>, in access-point mode, then <b>Connect all</b>. Wait for mount, camera, filter wheel and focuser to read Ready.</p>
+          <p>Every night begins in the official app: power and initialise the Seestar, complete its GoTo calibration and the first focus there, and check that <b>Alpaca</b> is turned on: ARGOS cannot connect without it. Then, on the <b>Connection</b> screen, choose <b>Seestar (Alpaca)</b>: <code>10.0.0.1</code>, port <code>32323</code>, in access-point mode, then <b>Connect all</b>. Wait for mount, camera, filter wheel and focuser to read Ready.</p>
         </li>
       </ol>
       <figure class="capture install-shot">
@@ -123,7 +123,7 @@
       <p class="mono-label">03 · Instruments</p>
       <h2 id="profiles-title">Telescope profiles.</h2>
       <div class="release-checklist">
-        <div><span>Reference</span><strong>Seestar S30 Pro</strong><p>30&nbsp;mm, f/5.3, IMX585, 3.74″/px, 4.0° × 2.2°. The reference profile, its gain measured by photon transfer on one unit over three nights: 0.228&nbsp;e<sup>−</sup>/ADU and 2.6&nbsp;e<sup>−</sup> read noise at gain&nbsp;80.</p></div>
+        <div><span>Reference</span><strong>Seestar S30 Pro</strong><p>30&nbsp;mm, f/5.3, IMX585, 3.74″/px, 4.0° × 2.2°. The reference profile, its gain measured by photon transfer on one unit over three nights: 0.228&nbsp;e<sup>−</sup>/ADU and 4.2&nbsp;e<sup>−</sup> read noise at gain&nbsp;80.</p></div>
         <div><span>Unvalidated</span><strong>Seestar S30</strong><p>30&nbsp;mm, f/5.0, IMX662, 3.99″/px. Selectable, but GRBG is assumed and the gain curve is inherited.</p></div>
         <div><span>Unvalidated</span><strong>Seestar S50</strong><p>50&nbsp;mm, f/5.0, IMX462, 2.39″/px. Selectable, but GRBG is assumed and the gain curve is inherited.</p></div>
       </div>

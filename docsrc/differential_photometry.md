@@ -123,7 +123,7 @@ the core's tracker and its callers (`argos/core/session/acquisition_engine.py`,
 |---|---|---|
 | No anchor seen (S35) | no star of the set at SNR ≥ 5 where the solution places it | live: no point for that frame |
 | Lock lost (S48, S43) | fewer than $\lceil n/2 \rceil$ of the $n$ anchors seen at SNR ≥ 5 after the tracker's update | live: no point, a solve due at once; re-run: the frame re-solved, else its points flagged *suspect* |
-| Few anchors (S56, S58) | fewer than 3 anchors centred within 1 px | verified only through a solution of this frame or the previous one, with the tracker moved less than 10 green px since it; else re-solved, else *suspect* |
+| Few anchors (S56, S58) | fewer than 3 anchors centred within 1 px | verified only through a solution of this frame or the previous one, with the tracker moved less than 10 green px since it; else re-solved, else *suspect*. A re-run solves every such frame, since 1 or 2 anchors do not give the field's rotation, and uses the previous solution only when one fails (S91). A live run does the same, but flags the sub *suspect* when its own solve fails (S95) |
 | Rotation (S69 a) | the tracked rotation since the solution exceeds 2° | a solve is due; retried only after 2° more |
 | Off-centre (S69 b) | a comparison or check star seen at SNR ≥ 5 whose centroid is more than 1 green px from its aperture centre | left out of that frame's ensemble; its own row *suspect* |
 | Plate scale (S50, S55) | a new solution more than 1 % from the session's scale | refused; three solutions agreeing within 0.3 % move the reference |
@@ -206,13 +206,15 @@ Stars outside the set (field stars) are not tested. Before assigning a role,
 zoom in and look at the aperture circle.
 ```
 
-**Why 2.5 × FWHM?** It is not the signal-to-noise optimum, which sits nearer
+**Why 1.8 × FWHM?** The signal-to-noise optimum of a perfectly centred star sits nearer
 1×FWHM ([Howell 1989](https://doi.org/10.1086/132477); optimal extraction in
-[Naylor 1998](https://doi.org/10.1046/j.1365-8711.1998.01314.x)). A wide
-aperture is chosen deliberately: it captures essentially all of the flux, so the
-measurement is insensitive to seeing-dependent aperture losses — which is what
-matters when you are differencing frames taken over hours. The price is sky
-noise and blending, paid knowingly.
+[Naylor 1998](https://doi.org/10.1046/j.1365-8711.1998.01314.x)), but such an aperture
+loses flux as soon as the centring, the focus or the tracking is imperfect. 1.8 × FWHM
+keeps a margin: about 4 green px on an S30 Pro. Up to 0.5.0 the factor was 2.5. On three
+nights of one S30 Pro, constant stars fainter than magnitude 10 scatter 21-37 % less with
+1.8, and bright stars such as RR Lyr are unchanged (S97). Slow errors were checked on one
+long night only: for a transit, compare both settings with a re-run. Never mix two
+apertures in one curve.
 
 ### 3.2 Sky and flux
 
@@ -240,7 +242,7 @@ ARGOS measures: each value of the (G1+G2)/2 green plane holds two raw pixels'
 electrons, so its gain is $2g$ (e⁻/ADU, $g$ that of one raw pixel) and it carries
 two pixels' read noise $R$ (e⁻ RMS per raw pixel; $R/\sqrt{2}$ on the scale of
 one raw pixel, as the averaged value); and only the sky level above the camera's
-black level $b$ (the telescope profile's, 1024 ADU on the S30 Pro) is photons.
+black level $b$ (the telescope profile's, 1072 ADU on the S30 Pro) is photons.
 With $F_e = 2g F$, $s_e = 2g(\tilde{s} - b)$, $n$ aperture pixels and
 $n_\text{ann}$ annulus pixels kept by the sky clip, in electrons of the plane
 (`measure_aperture`, `_pixel_variance_e`):
@@ -308,12 +310,14 @@ order ({mod}`argos.core.hardware.egain`):
    Settings › Instrument › Photon-transfer calibrations), with its `rdnoise` as the
    read noise: a measurement of your camera beats one made on another unit;
 3. the telescope profile's photon-transfer measurement: the S30 Pro's
-   0.228 ± 0.005 e⁻/ADU at gain 80 (read noise 2.6 e⁻), scaled at 0.1 dB per gain
+   0.228 ± 0.005 e⁻/ADU at gain 80 (read noise 4.2 e⁻), scaled at 0.1 dB per gain
    step over gains 0-251 (checked at gain 100: 0.183 measured, 0.181 scaled; any
    other scaled gain is logged "scaled, not measured"); a scaled gain uses the
    measured read noise too;
 4. the driver's `ElectronsPerADU`;
-5. the sensor reference curve.
+5. the sensor reference curve. The S50 Pro has none, its sensor not being confirmed:
+   without 1-4 its e⁻/ADU is not known, the log says so, and its error bars and SNR
+   are not reliable. Its own photon-transfer file is `camera_calibration_s50pro.json`.
 
 That value is what goes into `EGAIN` in the FITS header, with its source in the
 comment, and the measured read noise into `RDNOISE`. A **saved frame**, opened
@@ -325,7 +329,7 @@ flight recorder's `frame` record names the value and its source.
 
 The 0.228 is the photon transfer of **one** S30 Pro over three nights. Another unit
 of the same model may differ; your own photon-transfer file (step 2) is how to say
-so. The S30 and S50 profiles carry no measurement and no black level (unvalidated
+so. The S30, S50 and S50 Pro profiles carry no measurement and no black level (unvalidated
 profiles).
 
 :::{admonition} Before 0.5.0
@@ -343,8 +347,8 @@ errors from the camera's measured noise ({doc}`validation` §6).
 :class: note
 
 With the green-plane model, the read noise is the one measured with the e⁻/ADU
-(your photon-transfer file's `rdnoise` at that gain; else 2.6 e⁻ on the S30 Pro,
-the ADC's quantisation included, wherever the profile gives the gain); elsewhere
+(your photon-transfer file's `rdnoise` at that gain; else 4.2 e⁻ on the S30 Pro,
+from bias frames, 4.3 e⁻ with the ADC's rounding, wherever the profile gives the gain); elsewhere
 `photometry.read_noise_e` (1.5 e⁻ by default), also for a file entry without
 `rdnoise` (logged once: give your file both). The `pixel` model always uses the
 setting. The noise model, the read noise, the electron gain table and the
@@ -405,6 +409,16 @@ clipping, while the sky level is its clipped mean. A star sitting in the annulus
 inflates that σ and makes the test fire less often — the threshold is more
 conservative than it looks.)
 
+**A repaired pixel under the star** (since 0.5.1, S86). The S30 Pro replaces 8 464 of its
+pixels (0.1 %, the same ones on three nights) by the mean of their four same-colour
+neighbours before it sends the frame. Under a star's core that mean is too low: on the
+RR Lyr night of 2026-09-25 stars centred within 0.5 green px of one read 0.10 mag too
+faint in the median (18 points, 17 of them faint; lists shifted at random give 0), and
+scatter twice as much out to 1 px. ARGOS finds these pixels in the frames themselves
+and marks *suspect* the point of any star whose aperture centre is within 1 green px of
+one. The first frame gives three quarters of the list, the seventh all of it. The light
+is lost: nothing is corrected.
+
 **The other reasons a point is *suspect*** (each in its section): a tracker lock
 that could not be verified (§2: S43, S56, S58), a comparison or check star off its
 aperture centre (§2: S69), a dominant comparison its ensemble contradicts (§4.1:
@@ -419,7 +433,7 @@ some of them act.
 
 | | *saturated* | *suspect* (hot pixel) |
 |---|---|---|
-| Excludes a **comparison** from the magnitude zero point | yes | **no** |
+| Excludes a **comparison** from the magnitude zero point | yes | **no**; a repaired pixel: yes (S88) |
 | Excludes a **comparison** from the relative-flux sum | yes | yes |
 | Excludes it from automatic selection and from tracking anchors | yes | yes |
 | Removes a flagged **target** point from the curve | **no** | **no** |
@@ -427,7 +441,9 @@ some of them act.
 | Leaves a **target** point out of the AAVSO export | yes | yes |
 
 An off-centre comparison (S69) leaves both ensembles for that frame. A
-comparison flagged only for a hot pixel still contributes to the magnitude
+comparison on a repaired pixel leaves both too (since 0.5.1, S88), unless fewer than the
+minimum number of comparisons would remain: it then stays in and every point of the
+frame is *suspect*. A comparison flagged only for a hot pixel still contributes to the magnitude
 ensemble, and a *suspect* target point is still measured, plotted (hollow in
 Review) and written to the CSV. The AAVSO export leaves every flagged target
 point out and says how many; a flagged check point never provides `KMAG`.
@@ -921,7 +937,8 @@ A run writes one CSV per star and filter in its `photometry/` folder;
 | `relative_flux_err` | — | its propagated error |
 | `relative_comps_used` | count | comparisons behind $\rho$ in this row |
 | `saturated` | bool | the §3.5 saturation flag |
-| `suspect` | bool | any reason of §3.5: a hot pixel, an unverified lock, a star off its aperture centre, a contradicted dominant comparison, a target without a detection |
+| `suspect` | bool | any reason of §3.5: a hot pixel, a repaired pixel under the star, an unverified lock, a star off its aperture centre, a contradicted dominant comparison, a target without a detection |
+| `gain_status` | — | how far the camera's e⁻/ADU behind the errors can be trusted: `measured`; `unverified` (from the driver, a file's `EGAIN` or a reference curve: the errors may be wrong by a large factor); `unknown` (a placeholder of 1.0: `mag_err`, `formal_mag_err` and `relative_flux_err` mean nothing). Absent before 0.5.1 |
 
 ```{note}
 **The two ensemble counts are both here because they genuinely differ.** The
@@ -974,7 +991,7 @@ regenerates the file correctly.
 |---|---|
 | `NAME` | the target's name, upper case |
 | `DATE` | `jd_utc`, 6 decimals (0.086 s steps) |
-| `MAG`, `MERR` | `mag` and `mag_err` (the systematic floor included), 4 decimals |
+| `MAG`, `MERR` | `mag` and `mag_err` (the systematic floor included), 4 decimals; `MERR` is `na` when the camera's e⁻/ADU was not known; the preview says so, and warns when it was never measured |
 | `FILT` | `photometry.default_band`, `TG` by default |
 | `TRANS`, `MTYPE` | `NO` (untransformed), `STD` |
 | `CNAME`, `CMAG` | `ENSEMBLE`, `na` |
@@ -1095,7 +1112,7 @@ The defaults below are those of 0.5.0.
 
 | Key | Default | Sets |
 |---|---|---|
-| `photometry.aperture_fwhm_mult` | `2.5` | $k$, the aperture-to-FWHM factor — §3.1 (locked during a run) |
+| `photometry.aperture_fwhm_mult` | `1.8` | $k$, the aperture-to-FWHM factor — §3.1 (locked during a run) |
 | `photometry.aperture_min_px` | `4` | $r_\text{min}$, the aperture floor in green px — §3.1 (locked during a run) |
 | `photometry.annulus_in_px` | `8` | $r_\text{in}$, sky annulus inner radius — §3.1 (locked during a run) |
 | `photometry.annulus_out_px` | `12` | $r_\text{out}$, sky annulus outer radius — §3.1 (locked during a run) |
@@ -1116,7 +1133,7 @@ The defaults below are those of 0.5.0.
 | `photometry.systematic_floor_mag` | `None` | `None` derives the floor from the curve; a number imposes it — §5 |
 | `photometry.track_apertures` | `True` | whether apertures follow the tracker of §2 or are placed through the last solution alone. Live, on a mount in EQ mode the fit is a translation only; the batch re-run does not know the mount mode (saved frames do not record it) and always fits the rigid transform |
 
-Two values are the telescope profile's, not settings: the black level $b$ (1024 ADU
+Two values are the telescope profile's, not settings: the black level $b$ (1072 ADU
 on the S30 Pro, 0 on the unvalidated profiles) and the photon-transfer measurement
 of §3.3. The gates of §2 and §4 (SNR 3, 5 and 10, 1 px, 2°, 10 px, 1 %, 2.5σ,
 10 mmag) are constants of the code, each an owner's decision recorded in its S

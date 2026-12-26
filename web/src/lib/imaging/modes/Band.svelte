@@ -25,7 +25,8 @@
     userHeight: number | null;
     /** Shortcut of the hide action (registry "view.levels", H). */
     hideKey?: string;
-    onhide: () => void;
+    /** Absent: this band cannot be hidden (Calibrate: it holds the instructions). */
+    onhide?: () => void;
     onfit: () => void;
     /** The band's content for the current mode, at this content height. */
     children: Snippet<[{ height: number; compact: boolean }]>;
@@ -48,7 +49,7 @@
       {#if userHeight !== null}
         <button type="button" class="fit" onclick={onfit}>Fit to image</button>
       {/if}
-      <IconButton icon="close" label="Hide the band" shortcut={hideKey} size="s" variant="ghost" tooltip="top" onclick={onhide} />
+      {#if onhide}<IconButton icon="close" label="Hide the band" shortcut={hideKey} size="s" variant="ghost" tooltip="top" onclick={onhide} />{/if}
     </header>
   {/if}
   <div class="content">

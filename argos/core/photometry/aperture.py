@@ -59,6 +59,7 @@ def measure_aperture(
     black_adu: float = 0.0,
     plane_pixels: int = 1,
     scint_frac: float = 0.0,
+    peak_plane: np.ndarray | None = None,
 ) -> AperturePhot | None:
     """Measure a star at (x, y) green px with a circular aperture + sky annulus.
 
@@ -76,6 +77,8 @@ def measure_aperture(
         scint_frac: Scintillation, relative flux sigma (S74), added in quadrature to
             ``inst_mag_err`` only: ``snr`` stays the detection's (photons, sky,
             read noise), which the gates read.
+        peak_plane: The raw green plane when ``green`` is calibrated: ``peak_adu`` and
+            ``saturated`` are read there, since a flat may lower a saturated pixel.
 
     S72's noise model (``plane_pixels=2``, :data:`GREEN_PIXELS`): each value of the
     (G1+G2)/2 plane holds two pixels' electrons, ``2 × egain`` per ADU, and two
@@ -119,8 +122,10 @@ def measure_aperture(
     n_pix = int(ap.sum())
     flux = float(ap_vals.sum()) - sky * n_pix
     peak = float(ap_vals.max())
-    saturated = bool(peak >= sat_adu)
     suspect = _peak_lacks_psf_support(sub, ap, sky, sky_sigma, peak)
+    if peak_plane is not None:
+        peak = float(np.asarray(peak_plane)[y0:y1, x0:x1][ap].max())
+    saturated = bool(peak >= sat_adu)
 
     k = _plane_gain(egain, plane_pixels)
     flux_e = max(flux, 0.0) * k

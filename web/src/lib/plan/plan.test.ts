@@ -35,7 +35,7 @@ function record(plan: SequencePlan, revision: number): Record<string, unknown> {
   const issues = plan.steps.flatMap((s, i) => (s.exposure_s > 600 ? [{ step: i, field: 'exposure_s', code: 'out_of_range', level: 'error', message: `Exposure ${s.exposure_s} s is outside 0.01-600 s.` }] : []));
   return {
     plan: { schema: 2, ...plan },
-    derived: { total_frames: plan.steps.reduce((a, s) => a + (s.enabled ? s.count : 0), 0), estimate_s: 0, per_step_s: plan.steps.map(() => 0), start_utc: '2026-11-12T20:00:00Z', end_utc: '2026-11-12T20:10:00Z' },
+    derived: { total_frames: plan.steps.reduce((a, s) => a + (s.enabled ? s.count : 0), 0), estimate_s: 0, per_step_s: plan.steps.map(() => 0), overhead_s: 3, overhead_source: 'default', start_utc: '2026-11-12T20:00:00Z', end_utc: '2026-11-12T20:10:00Z' },
     issues,
     ready: !issues.length,
     locked: false,
@@ -267,6 +267,7 @@ describe('transit words', () => {
     expect(skippedText({ ...p, skipped_count: 117 })).toBe('117 earlier transits skipped (of the first 2: daylight 1, below 30° 1)');
     expect(skippedText({ ...p, skipped: [], skipped_count: 0 })).toBeNull();
     expect(planetFacts(p.planet)).toBe('P 2.21857567 d · duration 1.84 h · depth 2.4 % · epoch BJD_TDB');
+    expect(planetFacts({ ...p.planet, epoch_system: 'BJD', epoch_doubt_s: 69 })).toContain('epoch BJD, time scale not stated: may come 69 s later');
     const s = spansOf(p)!;
     expect(s.mid - s.coverageStart).toBe(6900);
   });

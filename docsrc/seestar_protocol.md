@@ -462,7 +462,9 @@ the attention rules of `argos/server/attention.py` warn when the target will
 drop below the site's minimum altitude within `alerts.altitude_warn_min`
 (15 minutes by default), when no new frame arrives, when the disk holds fewer
 than `alerts.disk_minutes` of frames (30 by default), when the HFD or the
-star count degrade, and when fewer than three comparisons are used.
+star count degrade, when fewer than three comparisons are used, and when the
+target has moved more than `alerts.field_drift_px` on the sensor (100 px of the
+green plane by default) since the run's first frames.
 ```
 
 Retained as a specification for a future release:

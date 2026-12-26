@@ -67,6 +67,7 @@ export function cameraStatus(cam: CameraState | null, connected: boolean, stale 
   // Wave 3 (A21): who owns the camera says more than its phase.
   if (cam.owner === 'autofocus') return { tone: 'busy', label: 'Autofocus' };
   if (cam.owner === 'sequence') return { tone: 'busy', label: 'Sequence' };
+  if (cam.owner === 'calibrate') return { tone: 'busy', label: 'Calibration' };
   if (cam.waiting_for === 'filterwheel') return { tone: 'busy', label: 'Wheel to Dark' };
   switch (cam.state) {
     case 'exposing':

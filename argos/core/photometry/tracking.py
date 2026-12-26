@@ -37,6 +37,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from argos.core.photometry.params import DEFAULT_FWHM
+
 logger = logging.getLogger(__name__)
 
 #: S69: a centroid is re-centred on itself until it moves less than this (green px),
@@ -69,6 +71,8 @@ NEIGHBOUR_FLUX_FRACTION = 0.25
 #: window, centred on its prediction, reaches a neighbour up to the search radius
 #: plus this from the star.
 ANCHOR_MOTION_PX = 8.0
+#: S95: the aperture multiplier the tracker's search radius never goes below.
+SEARCH_FWHM_MULT = 2.5
 #: S69 (b): the centring centroid of a star with a neighbour is taken in a window of
 #: this fraction of their distance (the neighbour's core stays outside it); a star
 #: whose window would be under ``CENTRING_MIN_WINDOW_PX`` is blended with its
@@ -119,8 +123,11 @@ def consistent_pairs(
 
 def tracker_search_r(params) -> float:
     """The tracker's centroid search radius (green px) for ``params``: twice the
-    default aperture, at least 8 px (the live, sequence and re-run trackers')."""
-    return max(8.0, 2.0 * params.aperture_px(None))
+    default aperture, at least 8 px (the live, sequence and re-run trackers').
+
+    S95: never less than with the default multiplier (15 px). The radius bounds how far
+    the field may move between two frames, which a smaller aperture does not change."""
+    return max(8.0, 2.0 * max(params.aperture_px(None), SEARCH_FWHM_MULT * DEFAULT_FWHM))
 
 
 #: S69: a star's brightness for the neighbour rule is its sky-subtracted flux within

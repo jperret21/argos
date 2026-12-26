@@ -26,13 +26,13 @@
 import { clampDrawerHeight, DRAWER_DEFAULT_HEIGHT, DRAWER_MIN_HEIGHT } from '../../app/panels';
 import { STRIP, stripLayout, type Size } from '../layout';
 
-export type Mode = 'framing' | 'focus' | 'field' | 'run';
+export type Mode = 'framing' | 'focus' | 'field' | 'run' | 'calibrate';
 
 export interface ModeDef {
   id: Mode;
   label: string;
   icon: string;
-  /** Registry id of its shortcut (Alt+1-4, matched on the physical key). */
+  /** Registry id of its shortcut (Alt+1-5, matched on the physical key). */
   shortcut: string;
   /** What the observer does in this mode (tooltip). */
   task: string;
@@ -77,6 +77,16 @@ export const MODES: readonly ModeDef[] = [
     shortcut: 'observe.mode.run',
     task: 'Follow a run',
     band: 'Live light curve',
+    unavailable: null,
+  },
+  {
+    // Last: darks and flats follow the run (lib/calibrate; the end-of-run card opens it).
+    id: 'calibrate',
+    label: 'Calibrate',
+    icon: 'calibrate',
+    shortcut: 'observe.mode.calibrate',
+    task: 'Take darks and flats, step by step',
+    band: 'Darks and flats',
     unavailable: null,
   },
 ];
@@ -150,6 +160,8 @@ export const PRESETS: Record<Mode, ModeLayout> = {
   // the set and its live verdict; the Mount card (Centre target, Sync) stays open.
   field: { ...base, drawerTab: 'log', cards: { camera: 'folded', statistics: 'hidden', inspector: 'open', photometry: 'open', mount: 'open', focuser: 'hidden' } },
   run: { ...base, drawerTab: 'light-curve', cards: { camera: 'folded', statistics: 'hidden', inspector: 'hidden', photometry: 'open', mount: 'folded', focuser: 'hidden' } },
+  // Calibrate: the band is the panel; the cards stay folded, nothing else asks for attention.
+  calibrate: { ...base, drawerTab: 'log', cards: { camera: 'folded', statistics: 'hidden', inspector: 'hidden', photometry: 'hidden', mount: 'folded', focuser: 'hidden' } },
 };
 
 export function clonePreset(mode: Mode): ModeLayout {

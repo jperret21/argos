@@ -69,7 +69,7 @@ export interface CameraState {
   temperature_c?: number | null;
 }
 
-export type CameraOwner = 'idle' | 'live' | 'single' | 'autofocus' | 'sequence';
+export type CameraOwner = 'idle' | 'live' | 'single' | 'autofocus' | 'sequence' | 'calibrate';
 export type FrameType = 'light' | 'dark' | 'flat' | 'bias';
 
 export interface CameraLimits {
@@ -656,6 +656,8 @@ export interface CrashReports {
 /** GET /api/astrometry/astap (A81). */
 export interface AstapState {
   astap: string | null;
+  /** No ASTAP found, and the server can install one for this computer. */
+  installable: boolean;
   configured: string;
   configured_found: boolean;
   database_dir: string | null;

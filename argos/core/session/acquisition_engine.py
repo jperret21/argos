@@ -90,6 +90,7 @@ from argos.core.photometry.tracking import (
     off_centre,
     rotation_resolve_due,
     select_tracking_anchors,
+    tracker_search_r,
 )
 from argos.core.photometry.uncertainty import apply_systematic_floor, estimate_systematic_floor
 from argos.core.session.device_session import DeviceSession
@@ -2173,7 +2174,7 @@ class AcquisitionEngine(QObject):
         tracker = ApertureTracker(
             [(float(x), float(y)) for x, y in xy],
             frame_center=(w / 2.0, h / 2.0),
-            search_r=max(8.0, 2.0 * params.aperture_px(None)),
+            search_r=tracker_search_r(params),
         )
         return tracker, list(anchors)
 
@@ -2407,6 +2408,7 @@ class AcquisitionEngine(QObject):
                 flagged,
                 airmass_site=star_site,
                 own_airmass=own_airmass,
+                gain_status=params.gain_status,
             )
             if point.no_detection:
                 no_detection.append(res.star.auid or res.star.display_name)
@@ -2508,6 +2510,7 @@ class AcquisitionEngine(QObject):
         *,
         airmass_site: tuple[float, float] | None = None,
         own_airmass: bool = True,
+        gain_status: str = "",
     ) -> LcPoint:
         """Append one measured star to its (star, filter) curve + CSV and signal it.
 
@@ -2560,6 +2563,7 @@ class AcquisitionEngine(QObject):
             ),
             relative_flux=res.relative.flux_ratio if res.relative else None,
             relative_flux_err=res.relative.flux_ratio_err if res.relative else None,
+            gain_status=gain_status,
         )
         # S85: S67's per-target rule when the point is measured, not only at Review.
         flag_no_detection(point, res.star.role, getattr(res.phot, "snr", None))

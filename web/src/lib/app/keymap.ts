@@ -116,6 +116,7 @@ export const KEYMAP: readonly ShortcutDef[] = [
   // Run (wave 6b): the live light curve under the image; proposed when a run starts, never automatic.
   { id: 'observe.mode.field', keys: ['Alt+3'], label: 'Field mode', scope: OBSERVE },
   { id: 'observe.mode.run', keys: ['Alt+4'], label: 'Run mode', scope: OBSERVE },
+  { id: 'observe.mode.calibrate', keys: ['Alt+5'], label: 'Calibrate mode', scope: OBSERVE },
   // Watch view (owner D3): while it is open only W, Esc, ? and Mod+K act.
   { id: 'observe.watch', keys: ['W'], label: 'Watch view on / off', scope: OBSERVE },
   ...VIEWER,

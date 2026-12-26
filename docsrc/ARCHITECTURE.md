@@ -350,7 +350,7 @@ core/
 │                    Archive, the bundled offline catalogue, comparison selection,
 │                    point identity, the target set
 ├── exoplanet/       transit.py: ephemeris to contact times, coverage, plan
-├── hardware/        telescope profiles (S30 Pro validated; S30, S50 not), driver
+├── hardware/        telescope profiles (S30 Pro validated; S30, S50, S50 Pro not), driver
 │                    cross-check, the active profile, egain.py (e-/ADU and its source)
 ├── imaging/         green plane, debayer, stretch, metrics (HFD, FWHM, stars), focus
 │                    V-curve, ASTAP wrapper, sequencer, FITS writer, session log,
@@ -455,7 +455,7 @@ From the built-in profile `S30_PRO` in `argos/core/hardware/catalog.py`.
 | AAVSO filter code | TG | untransformed green |
 | Access-point address | `10.0.0.1` | the profile's `ap_host` |
 
-The S30 and S50 profiles exist and are not validated for photometry. The
+The S30, S50 and S50 Pro profiles exist and are not validated for photometry. The
 profile also carries measured values (the black level and the camera's
 e-/ADU at gain 80); where they come from, and in which order the photometry
 looks for the e-/ADU, is in {doc}`differential_photometry`.

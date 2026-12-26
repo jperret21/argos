@@ -222,6 +222,7 @@ const ICON: Record<string, string> = {
   'field.catalogue': 'catalogue',
   'observe.mode.field': 'plate-solve',
   'observe.mode.run': 'light-curve',
+  'observe.mode.calibrate': 'calibrate',
   'observe.watch': 'watch',
   'log.toggle': 'log',
   'observe.live': 'live',

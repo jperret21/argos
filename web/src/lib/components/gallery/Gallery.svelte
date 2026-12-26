@@ -22,6 +22,7 @@
   import PlanGallery from '../../plan/gallery/PlanGallery.svelte';
   import RunGallery from '../../run/gallery/RunGallery.svelte';
   import RunModeGallery from '../../imaging/run/gallery/RunModeGallery.svelte';
+  import CalibrateGallery from '../../calibrate/gallery/CalibrateGallery.svelte';
   import WorkspaceGallery from '../../imaging/modes/gallery/WorkspaceGallery.svelte';
   import ToolsGallery from '../../viewer/tools/gallery/ToolsGallery.svelte';
   import NightGallery from '../../shell/attention/gallery/NightGallery.svelte';
@@ -265,6 +266,7 @@
   </header>
 
   <!-- Wave 8, the desktop app: title bar, Quit dialog, shutdown scrim, crash notice, desktop start-up, Reveal in Finder. -->
+  <CalibrateGallery />
   <DesktopGallery />
 
   <!-- Wave 7, Review R1: the session review (toolbar, plot wall, rail, drawer) in every state, the rail cards, menus, health strip, large session. -->

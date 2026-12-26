@@ -278,7 +278,7 @@ def _write(path, data, **cards):
 def test_open_fits_is_dated_from_its_header(client, tmp_path, cards, epoch):
     data = np.full((8, 8), 1500, np.uint16)
     data[4, 4] = 9000
-    path = _write(tmp_path / "frame.fit", data, BAYERPAT="RGGB", **cards)
+    path = _write(tmp_path / "frame.fit", data, BAYERPAT="GBRG", **cards)
     with client.websocket_connect(f"/ws/frames?token={TOKEN}") as frames:
         with client.websocket_connect(f"/ws/events?token={TOKEN}") as events:
             receive_json(events)
@@ -288,7 +288,7 @@ def test_open_fits_is_dated_from_its_header(client, tmp_path, cards, epoch):
             metrics = receive_until(events, lambda m: m["type"] == "frame_metrics")
     assert header["origin"] == "file" and header["epoch_utc"] == epoch
     assert header["path"] == str(path) and header["file_name"] == "frame.fit"
-    assert header["bayer"] == "RGGB" and metrics["seq"] == header["seq"]
+    assert header["bayer"] == "GBRG" and metrics["seq"] == header["seq"]
     if epoch is None:
         assert (
             "frame.fit has no usable DATE-OBS time (or EXPTIME) — no photometry point can be "

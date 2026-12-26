@@ -279,6 +279,7 @@ def test_a_sequence_gives_the_qt_files_and_points(make_client, tmp_path):
     for path in lights:
         with fits.open(path) as a, fits.open(theirs / "lights" / path.name) as b:
             ha, hb = a[0].header, b[0].header
+            del ha["TREADY"]  # added in 0.5.1: the Qt engine has none
             assert list(ha.keys()) == list(hb.keys()), path.name
             for key in ha.keys():
                 if key in ("COMMENT", "HISTORY"):
@@ -287,7 +288,13 @@ def test_a_sequence_gives_the_qt_files_and_points(make_client, tmp_path):
             assert np.array_equal(a[0].data, b[0].data)
 
     # Files of the run.
-    assert (ours / "session.json").read_bytes() == (theirs / "session.json").read_bytes()
+    logs = [json.loads((root / "session.json").read_text()) for root in (ours, theirs)]
+    for log in logs:  # measured durations: the server's only, never the same twice
+        for row in log["frames"]:
+            for key in ("ready_s", "download_s", "save_s"):
+                row.pop(key)
+    assert logs[0].pop("telescope") == "simulator"  # S96: the server's only
+    assert json.dumps(logs[0]) == json.dumps(logs[1])
     assert (ours / "observation.json").read_bytes() == (theirs / "observation.json").read_bytes()
     assert json.loads((ours / "observation.json").read_text())["planet_name"] == "SYN b"
     assert (ours / "targets.json").read_bytes() == (theirs / "targets.json").read_bytes()

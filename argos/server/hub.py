@@ -92,13 +92,14 @@ from argos.core.photometry.params import frame_egain
 from argos.server import API_VERSION
 from argos.server import profiles as profile_records
 from argos.server import runtime
-from argos.server import settings_helpers, support
+from argos.server import astap_program, settings_helpers, star_database, support
 from argos.server.autofocus import (
     MAX_DEFAULT_EXPOSURE_S,
     AutofocusParams,
     AutofocusRun,
     idle_record,
 )
+from argos.server.calibrate import CalibrateService
 from argos.server.capture import (
     FALLBACK_EXPOSURE_MAX_S,
     FALLBACK_GAIN_MAX,
@@ -112,6 +113,7 @@ from argos.server.capture import (
     is_dark_slot,
     is_light_frame,
     save_frame,
+    setup_context,
 )
 from argos.server.conditions import ConditionsLog, MetricsJob, MetricsWorker
 from argos.server.config_meta import DATA_PATH_KEYS
@@ -140,6 +142,7 @@ from argos.server.logbook import LOG_HISTORY, LogBook
 from argos.server.network import NetworkMonitor
 from argos.server.observation import ObservationService
 from argos.server.photometry import PhotometryService
+from argos.server.frame_time import FrameTime
 from argos.server.sequence import SequenceService
 from argos.server import keepawake
 from argos.server.attention import AttentionService
@@ -319,6 +322,11 @@ class Hub:
         self.discovery_layers: DiscoveryLayers = DEFAULT_LAYERS
         #: The place search's HTTP getter (tests replace it; row A82).
         self.place_http_get: settings_helpers.HttpGet = settings_helpers.requests_get
+        #: The star database download and where it goes (tests replace both).
+        self.star_database_fetch: star_database.Fetch = star_database.requests_fetch
+        self.star_database_dir: Path = star_database.DESTINATION
+        #: The camera handle whose disagreement with the profile the observer accepted.
+        self._profile_accepted_for: Any = None
         #: Folders the file listing and the support bundle may touch (row A11).
         self.fs_roots = AllowedRoots(
             self.config.get, extra=lambda: (self.config.directory, self._settings.log_dir)
@@ -389,6 +397,7 @@ class Hub:
         #: The newest ``frame_metrics`` record (replayed to a client joining mid-run).
         self._last_frame_metrics: dict[str, Any] | None = None
         # -- wave 6a (Sequences: run, interlock, preflight) -----------------------
+        self.frame_time = FrameTime(self)  # S96
         self.sequence = SequenceService(self)
         # -- wave 6b (The night: keep-awake during a run, attention rules) --------
         # Only the CLI server takes a real OS sleep assertion (process-wide state).
@@ -399,6 +408,7 @@ class Hub:
             log=lambda level, text: self.log(level, text, source="sequence", topic="sequence"),  # type: ignore[arg-type]
         )
         self.attention = AttentionService(self)
+        self.calibrate = CalibrateService(self)
 
         self.config.add_listener(self._on_config_changed)
         if self.config.load_error:
@@ -575,6 +585,7 @@ class Hub:
             snapshots.extend(self.sequence.snapshots(seq))
             # Wave 6b: the attention list and its history (a client joining mid-run).
             snapshots.extend(self.attention.snapshots(seq))
+            snapshots.extend(self.calibrate.snapshots(seq))
             return snapshots
 
     def devices(self) -> dict[str, Any]:
@@ -663,6 +674,7 @@ class Hub:
                 az_deg=reading.az_deg,
                 tracking=reading.tracking,
                 pier_side=reading.pier_side,
+                alignment=reading.alignment or self._mount_state.alignment,
             )
 
     def _set_mount_extras(self, **changes: Any) -> None:
@@ -790,6 +802,30 @@ class Hub:
         with self._lock:
             reason = self._profile_locked_reason()
         return profile_records.profiles_state(reason, self.config.get("hardware.overrides", {}))
+
+    def profile_conflict(self) -> tuple[str, bool]:
+        """``(what the connected camera contradicts in the profile, "" for nothing; did the
+        observer accept it for this connection)``."""
+        with self._lock:
+            camera, accepted = self._camera, self._profile_accepted_for
+        conflicts = getattr(camera, "profile_conflicts", None)
+        text = "; ".join(conflicts()) if conflicts is not None else ""
+        return text, camera is not None and accepted is camera
+
+    def accept_profile(self) -> dict[str, Any]:
+        """``POST /api/profile/accept-mismatch``: until the camera disconnects."""
+        text, _ = self.profile_conflict()
+        if not text:
+            raise ApiError(409, "not_ready", "The camera agrees with the telescope profile.")
+        with self._lock:
+            self._profile_accepted_for = self._camera
+        self.log(
+            "warning",
+            f"Running with the {active.profile().name} profile although {text}.",
+            source="server",
+            topic="equipment",
+        )
+        return {"accepted": True, "message": text}
 
     def set_profile(self, key: str) -> dict[str, Any]:
         """``PUT /api/profile``: port of ``apply_telescope_profile``.
@@ -1155,6 +1191,8 @@ class Hub:
         if hasattr(self, "sequence"):
             # Wave 6a: a run that needs this device ends now (its exposure aborted).
             self.sequence.device_lost(device_id)
+        if hasattr(self, "calibrate"):
+            self.calibrate.device_lost(device_id)
         if device_id == "mount":
             # H3: a jogging axis is stopped while the handle can still reach the mount.
             self.jog.stop_all_before("Mount disconnected")
@@ -1584,6 +1622,50 @@ class Hub:
 
         return self.jobs.start("site_search", body, total=None, stage="search")
 
+    def start_star_database(self) -> dict[str, Any]:
+        """``POST /api/astrometry/star-database``: a cancellable ``star_database`` job."""
+        fetch, destination = self.star_database_fetch, self.star_database_dir
+
+        def body(ctx: JobContext) -> dict[str, Any]:
+            try:
+                result = star_database.install(ctx, fetch, destination)
+            except ApiError as exc:
+                self.log("error", f"Star database: {exc.message}", source="server", topic="config")
+                raise
+            self.log(
+                "info",
+                f"Star database {result['database']} installed in {result['directory']}.",
+                source="server",
+                topic="config",
+            )
+            return result
+
+        return self.jobs.start(
+            "star_database", body, total=star_database.TOTAL_MB, stage="download"
+        )
+
+    def start_astap_install(self) -> dict[str, Any]:
+        """``POST /api/astrometry/astap/install``: a cancellable ``astap_install`` job."""
+        fetch, destination = self.star_database_fetch, self.star_database_dir
+        with_database = not self.astap_state()["database_found"]
+
+        def body(ctx: JobContext) -> dict[str, Any]:
+            try:
+                result = astap_program.install(ctx, fetch, destination, with_database=with_database)
+            except ApiError as exc:
+                self.log("error", f"ASTAP install: {exc.message}", source="server", topic="config")
+                raise
+            self.log(
+                "info",
+                f"ASTAP {result['version']} installed: {result['astap']}.",
+                source="server",
+                topic="config",
+            )
+            return result
+
+        total = star_database.TOTAL_MB if with_database else 1
+        return self.jobs.start("astap_install", body, total=total, stage="download")
+
     def _bundle_target(self, destination: str, overwrite: bool) -> Path:
         real, _root = self.fs_roots.resolve(destination, what="destination")
         # A folder is refused before any suffix is added: "<folder>" must not
@@ -1877,6 +1959,7 @@ class Hub:
             )
         if owner == "sequence":
             raise ApiError(409, "busy", "A sequence owns the camera.", details={"owner": owner})
+        self.calibrate.refuse_if_active()
 
     def _validated_settings(self, changes: dict[str, Any]) -> CaptureSettings:
         """Lock held: the settings with *changes*, every field checked, never clamped (§3.4)."""
@@ -2419,6 +2502,8 @@ class Hub:
                         if decision == "save"
                         else None
                     )
+                    if save_job is not None and len(times) == 2:
+                        save_job.setup["ready_s"] = (times["end"] - times["start"]).total_seconds()
                     bayer = self._camera_state.sensor.bayer if self._camera_state.sensor else None
                 header = {
                     "bayer": bayer,
@@ -2628,7 +2713,13 @@ class Hub:
             camera=self._slots["camera"].handle,
             wheel=self.wheel.handle if self.wheel.connected else None,
             egain_table=dict(self.config.get("camera.egain_table", {}) or {}),
+            setup=self.frame_setup(),
         )
+
+    def frame_setup(self) -> dict[str, Any]:
+        """Mount mode and focuser of a frame being saved (``MNTMODE``, ``FOCUSPOS``)."""
+        live = self._slots["mount"].state == "connected"
+        return setup_context(self._mount_state.alignment if live else None, self.focuser.record())
 
     def _save_task(self, job: SaveJob) -> None:
         """The save thread: write the FITS, then ``frame_saved`` (A24)."""
@@ -2797,7 +2888,7 @@ class Hub:
             raise ApiError(404, "not_found", f"No such file: {p}")
         with self._lock:
             owner = self._camera_state.owner
-            if owner in ("single", "autofocus", "sequence"):
+            if owner in ("single", "autofocus", "sequence", "calibrate"):
                 raise ApiError(
                     409,
                     "busy",
@@ -2909,6 +3000,7 @@ class Hub:
         ``begin_sequence_autofocus``); the camera goes back to the run at the end.
         """
         with self._lock:
+            self.calibrate.refuse_if_active()
             if self._slots["camera"].state != "connected" or self._camera is None:
                 raise ApiError(409, "not_connected", "Autofocus needs the camera connected")
             focuser = self.focuser.handle
@@ -2977,6 +3069,7 @@ class Hub:
             camera = self._camera
             if camera is None or self.focuser.handle is not focuser:
                 raise ApiError(409, "not_connected", "Autofocus needs camera and focuser connected")
+            self.calibrate.refuse_if_active()  # started while live view was stopping
             if self._job is not None or self._autofocus is not None:
                 raise ApiError(409, "busy", "Camera is still stopping — try again in a moment")
             self._af_runs += 1
@@ -3191,6 +3284,7 @@ class Hub:
         """The interlock (PROPOSAL §7, D2): the mount first, so a pause is never for nothing."""
         with self._lock:
             self._require("mount")
+        self.calibrate.refuse_if_active()  # a tablet may lie on the lens
         self.sequence.guard_motion(action, pause_run)
 
     def mount_goto(self, ra_hours: float, dec_deg: float, pause_run: bool = False) -> dict:

@@ -106,6 +106,7 @@
 
 <div class="page">
   <SettingsBlock title="Folders" keys={['sessions_path', 'data_paths.sequence_presets_directory']} {query} hideEmpty={!!query} />
+  <SettingsBlock title="Computer clock" keys={['clock.check_online']} {query} hideEmpty={!!query} />
   {#if query}
     <SettingsBlock title="Catalogue caches" keys={CACHE_KEYS} {query} hideEmpty />
   {:else}

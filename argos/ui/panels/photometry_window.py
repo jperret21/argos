@@ -192,7 +192,7 @@ class PhotometrySetupPanel(QWidget):
     def set_values(self, cfg, geometry: tuple[float, float, float] | None = None) -> None:
         """Synchronise controls from the configuration without writing it back."""
         values = (
-            (self._fwhm_mult, float(cfg("photometry.aperture_fwhm_mult", 2.5))),
+            (self._fwhm_mult, float(cfg("photometry.aperture_fwhm_mult", 1.8))),
             (self._minimum, float(cfg("photometry.aperture_min_px", 4.0))),
             (self._annulus_in, float(cfg("photometry.annulus_in_px", 8.0))),
             (self._annulus_out, float(cfg("photometry.annulus_out_px", 12.0))),

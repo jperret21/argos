@@ -48,7 +48,7 @@ class ConnectionState:
         return asdict(self)
 
 
-CameraOwner = Literal["idle", "live", "single", "autofocus", "sequence"]
+CameraOwner = Literal["idle", "live", "single", "autofocus", "sequence", "calibrate"]
 
 
 @dataclass(frozen=True)

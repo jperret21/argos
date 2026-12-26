@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import logging
 import math
 import time
 from dataclasses import dataclass
@@ -19,12 +20,15 @@ from pathlib import Path
 from typing import Any
 
 import requests
+from requests import HTTPError
 
 from argos.core.catalog.aavso import CatalogError
 
 # ESA's public Gaia Archive TAP endpoint. TAP synchronous requests are POSTed
 # (the archive's documented programmatic-access form) so the ADQL query never
 # becomes a very long URL at a telescope network proxy.
+logger = logging.getLogger(__name__)
+
 _TAP_SYNC_URL = "https://gea.esac.esa.int/tap-server/tap/sync"
 _CACHE_DIR = Path.home() / ".argos" / "cache" / "gaia"
 _CACHE_FRESH_S = 30 * 86400.0
@@ -174,7 +178,8 @@ def gaia_cone_search(
     except requests.RequestException as exc:
         if cached is not None:
             return _parse_csv(cached[0])
-        raise CatalogError(f"Gaia catalogue request failed: {exc}") from exc
+        logger.warning("Gaia catalogue request failed: %s", exc)
+        raise CatalogError("The Gaia catalogue cannot be reached.") from exc
     stars = _parse_csv(body)
     _store_cache(path, body)
     return stars
@@ -188,6 +193,8 @@ PROPER_MOTION_CONE_ARCSEC = 30.0
 
 #: S77: a re-run's proper-motion cone gives up after this (s): the re-run waits on it.
 PROPER_MOTION_TIMEOUT_S = 5.0
+#: S89: waits (s) before asking again after an HTTP refusal.
+PROPER_MOTION_RETRY_S = (1.0, 2.0)
 
 
 def gaia_sources_for_set(
@@ -196,17 +203,20 @@ def gaia_sources_for_set(
     allow_network: bool = True,
     timeout_s: float = PROPER_MOTION_TIMEOUT_S,
     cancel=None,
+    unanswered: list[str] | None = None,
 ) -> list[GaiaStar]:
     """S77: the Gaia DR3 sources (with proper motions) within
     :data:`PROPER_MOTION_CONE_ARCSEC` of each VSX/VSP star of ``tset`` that has no
     proper motion: what ``TargetSet.backfill_proper_motions`` matches them with (the
     batch re-run's ``proper_motions`` lookup). One small cached cone per star; raises
-    :class:`CatalogError` when every query failed.
+    :class:`CatalogError` when queries failed and nothing was found. ``unanswered``
+    receives the names of the stars Gaia was not heard about (S89).
 
     The re-run waits on it: after the first failed query the other stars are looked
     up in the cache only (an archive that does not answer cost 20 s per star, 140 s
     for RR Lyr's set, on a laptop on the Seestar's own Wi-Fi), and ``cancel`` (a
-    callable, true to stop) is checked before each query."""
+    callable, true to stop) is checked before each query. A refusal the archive answers
+    at once (503, seen on 2026-12-26 between two good answers) is asked again first."""
     from argos.core.catalog.targets import CATALOGUE_POSITION_SOURCES
 
     wanted = [
@@ -217,18 +227,28 @@ def gaia_sources_for_set(
     for star in wanted:
         if cancel is not None and cancel():
             break
-        try:
-            found += gaia_cone_search(
-                star.ra_deg,
-                star.dec_deg,
-                PROPER_MOTION_CONE_ARCSEC / 3600.0,
-                mag_limit=21.0,
-                max_results=50,
-                allow_network=allow_network and not errors,
-                timeout_s=timeout_s,
-            )
-        except CatalogError as exc:
-            errors.append(str(exc))
-    if wanted and errors and len(errors) == len(wanted):
+        near: list[GaiaStar] = []
+        for wait_s in (*PROPER_MOTION_RETRY_S, None):
+            try:
+                near = gaia_cone_search(
+                    star.ra_deg,
+                    star.dec_deg,
+                    PROPER_MOTION_CONE_ARCSEC / 3600.0,
+                    mag_limit=21.0,
+                    max_results=50,
+                    allow_network=allow_network and not errors,
+                    timeout_s=timeout_s,
+                )
+                break
+            except CatalogError as exc:
+                refused = isinstance(exc.__cause__, HTTPError)
+                if wait_s is None or not refused or (cancel is not None and cancel()):
+                    errors.append(str(exc))
+                    break
+                time.sleep(wait_s)
+        found += near
+        if errors and not near and unanswered is not None:
+            unanswered.append(star.auid or star.display_name)
+    if errors and not found and not (cancel is not None and cancel()):
         raise CatalogError(errors[0])
     return found

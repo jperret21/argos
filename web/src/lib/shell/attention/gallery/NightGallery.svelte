@@ -144,25 +144,25 @@
   <div class="row top">
     <figure class="rail">
       <Card title="Run" icon="nav-sequencer" status={complete}>
-        <WrapUp result={RESULT.completed} wrap={WRAP.completed} onprepare={ok} onpark={ok} oncopy={none} onattention={none} onplan={none} ondismiss={none} />
+        <WrapUp result={RESULT.completed} wrap={WRAP.completed} oncalibrate={() => {}} onprepare={ok} onpark={ok} oncopy={none} onattention={none} onplan={none} ondismiss={none} />
       </Card>
       <figcaption>complete, tracking still on: 20 darks and 30 biases at tonight's cost per frame, Park by hold, the folder's size</figcaption>
     </figure>
     <figure class="rail">
       <Card title="Run" icon="nav-sequencer" status={failed}>
-        <WrapUp result={RESULT.failed} wrap={WRAP.failed} onprepare={ok} onpark={ok} oncopy={none} onattention={none} ondismiss={none} pinPark={{ phase: 'holding', progress: 0.6 }} />
+        <WrapUp result={RESULT.failed} wrap={WRAP.failed} oncalibrate={() => {}} onprepare={ok} onpark={ok} oncopy={none} onattention={none} ondismiss={none} pinPark={{ phase: 'holding', progress: 0.6 }} />
       </Card>
       <figcaption>stopped on an error (the server's sentence verbatim); two exposures: two dark groups; Park held at 60 %</figcaption>
     </figure>
     <figure class="rail">
       <Card title="Run" icon="nav-sequencer" status={stopped}>
-        <WrapUp result={RESULT.stopped} wrap={WRAP.stopped} onprepare={() => Promise.reject(new Error('The plan is locked while the sequence runs.'))} oncopy={none} ondismiss={none} />
+        <WrapUp result={RESULT.stopped} wrap={WRAP.stopped} oncalibrate={() => {}} onprepare={() => Promise.reject(new Error('The plan is locked while the sequence runs.'))} oncopy={none} ondismiss={none} />
       </Card>
       <figcaption>stopped by the observer, parked by the end action; no Dark slot (the server's note: the lid on); 20 darks already taken tonight; a refused Prepare in the server's words (press it)</figcaption>
     </figure>
     <figure class="rail">
       <Card title="Run" icon="nav-sequencer" status={complete}>
-        <WrapUp result={RESULT.completed} wrap={null} onprepare={ok} onpark={ok} mount={{ state: 'tracking', tracking: true }} ondismiss={none} />
+        <WrapUp result={RESULT.completed} wrap={null} oncalibrate={() => {}} onprepare={ok} onpark={ok} mount={{ state: 'tracking', tracking: true }} ondismiss={none} />
       </Card>
       <figcaption>the first moment of the end: the server still measures the last frames</figcaption>
     </figure>

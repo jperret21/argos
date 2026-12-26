@@ -916,6 +916,16 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         return hub.astap_state(path, database_path, database)
 
+    @api.post("/astrometry/astap/install", status_code=202)
+    def astap_install() -> dict[str, Any]:
+        job = hub.start_astap_install()
+        return {"job_id": job["id"], "job": job}
+
+    @api.post("/astrometry/star-database", status_code=202)
+    def star_database() -> dict[str, Any]:
+        job = hub.start_star_database()
+        return {"job_id": job["id"], "job": job}
+
     @api.post("/site/search", status_code=202)
     def site_search(body: SiteSearchBody) -> dict[str, Any]:
         job = hub.start_site_search(body.query)
@@ -1019,6 +1029,26 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
     @api.post("/autofocus/stop")
     def autofocus_stop() -> dict[str, Any]:
         return hub.stop_autofocus()
+
+    @api.get("/calibrate")
+    def get_calibrate() -> dict[str, Any]:
+        return hub.calibrate.record()
+
+    @api.post("/calibrate/darks")
+    def calibrate_darks() -> dict[str, Any]:
+        return hub.calibrate.start("darks")
+
+    @api.post("/calibrate/flats")
+    def calibrate_flats() -> dict[str, Any]:
+        return hub.calibrate.start("flats")
+
+    @api.post("/calibrate/continue")
+    def calibrate_continue() -> dict[str, Any]:
+        return hub.calibrate.proceed()
+
+    @api.post("/calibrate/stop")
+    def calibrate_stop() -> dict[str, Any]:
+        return hub.calibrate.stop()
 
     @api.get("/session/conditions")
     def session_conditions(
@@ -1165,6 +1195,10 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
     @api.get("/sequence")
     def sequence_state() -> dict[str, Any]:
         return hub.sequence.record()
+
+    @api.post("/profile/accept-mismatch")
+    def profile_accept_mismatch() -> dict[str, Any]:
+        return hub.accept_profile()
 
     @api.post("/sequence/start")
     def sequence_start(body: SequenceStartBody | None = None) -> dict[str, Any]:

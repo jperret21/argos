@@ -74,6 +74,8 @@ class MountReading:
     az_deg: float | None
     tracking: bool
     pier_side: Literal["east", "west"] | None
+    #: ``None``: not read this time; the record keeps the last one.
+    alignment: Literal["altaz", "eq", "eq_gem"] | None = None
 
 
 class MountDevice(Protocol):

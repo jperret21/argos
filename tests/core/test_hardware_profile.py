@@ -84,9 +84,12 @@ def test_every_unvalidated_profile_names_its_caveats():
             assert p.caveats, f"{p.key} is unvalidated but lists no caveats"
 
 
-def test_s50_pro_is_absent_until_its_sensor_is_confirmed():
-    """No pixel pitch means no plate scale — the astrometry path needs one."""
-    assert catalog.get("s50pro") is None
+def test_the_s50_pro_borrows_no_other_sensors_noise():
+    """Published optics only: its sensor is named differently from one source to the next."""
+    s50_pro = catalog.get("s50pro")
+    assert s50_pro.arcsec_per_full_px == pytest.approx(2.30, abs=0.01)
+    assert not s50_pro.validated
+    assert (s50_pro.sensor, s50_pro.gain_measurements, s50_pro.black_level_adu) == ("", (), 0.0)
 
 
 def test_the_reference_profile_leads_the_registry():

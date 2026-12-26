@@ -8,6 +8,7 @@ PyQt6 is installed (byte-identical CSVs).
 
 from __future__ import annotations
 
+import csv
 import json
 import math
 import shutil
@@ -419,10 +420,10 @@ def _turned_wcs(deg: float) -> FrameWCS:
 
 
 #: S69: the turning session's rotation per frame; comparison 105's star 2.5 green px
-#: from where its catalogue puts it, too faint to steer the tracker (SNR about 7: not
+#: from where its catalogue puts it, too faint to steer the tracker (SNR below 10: not
 #: an anchor, but seen), so its aperture is off-centre on every frame.
 TURN_DEG = 0.9
-OFF_AUID, OFF_PX, OFF_PEAK = "000-AAA-004", 2.5, 170.0
+OFF_AUID, OFF_PX, OFF_PEAK = "000-AAA-004", 2.5, 125.0
 
 
 def make_turning_session(root: Path, n: int = 8) -> tuple[Path, dict[bytes, FrameWCS]]:
@@ -754,3 +755,196 @@ def test_a_cancel_during_the_proper_motion_lookup_ends_the_run_s77(tmp_path):
         pytest.skip("GUARD: needs release/0.5.0's core (S77)")
     assert seen == [True]  # no cancel argument before
     assert result.frames_done == 0
+
+
+def test_a_star_on_a_repaired_pixel_is_flagged_and_nothing_else_changes_s86(rerun_client):
+    """The S30 Pro's data are multiples of 16; a repaired pixel is its neighbours' mean."""
+    target_x, target_y = map(float, WCS.world_to_pixel_deg(TARGET.ra_deg, TARGET.dec_deg))
+    y, x = 2 * int(round(target_y)), 2 * int(round(target_x))
+
+    def rows(name: str, repair: bool) -> dict[str, list[dict]]:
+        session = make_session(rerun_client.root, folder=name)
+        for path in (session / "lights").glob("XX_Test_ir_light_*.fit"):
+            with fits.open(path, mode="update") as hdul:
+                a = (hdul[0].data.astype(np.int64) // 16) * 16
+                if repair:
+                    around = a[y - 2, x] + a[y + 2, x] + a[y, x - 2] + a[y, x + 2]
+                    a[y, x] = around // 4 + (1 if around // 4 % 16 == 0 else 0)
+                    # the mean, off the 16 ADU grid as three in four are
+                    a[y - 2, x] += 4 * a[y, x] - around
+                hdul[0].data = a.astype(np.uint16)
+        job = run_job(
+            rerun_client,
+            rerun_client.post("/api/review/rerun", json={"session": str(session)}, headers=AUTH),
+        )
+        assert job["state"] == "done", job
+        return {
+            p.name: list(csv.DictReader(p.open()))
+            for p in Path(job["result"]["out_dir"]).glob("*_XX_Test_*.csv")
+        }
+
+    clean = rows("20260925T200453Z_XX_Test", repair=False)
+    hit = rows("20260925T210453Z_XX_Test", repair=True)
+    target = "target_XX_Test_ir_000-AAA-001.csv"
+    assert [r["suspect"] for r in clean[target]] == ["0"] * 4
+    assert [r["suspect"] for r in hit[target]] == ["1"] * 4
+    others = [r for name, table in hit.items() if name != target for r in table]
+    assert others and all(r["suspect"] == "0" for r in others)
+
+
+def test_a_comparison_on_a_repaired_pixel_leaves_that_zero_point_s88(rerun_client, monkeypatch):
+    """One of the comparisons is on a repaired pixel: left out while enough remain; else it
+    stays in and the frame's points are all suspect. Counted on the relative flux, which
+    clips no star."""
+    from argos.core.imaging.repaired import RepairedPixels
+
+    session = make_session(rerun_client.root)
+    comps = [s.key() for s in TargetSet.load(session / "targets.json").by_role("comparison")]
+    monkeypatch.setattr(RepairedPixels, "stars_on", lambda self, wcs, stars: frozenset(comps[:1]))
+
+    def target_rows(minimum: int) -> list[dict]:
+        answer = rerun_client.patch(
+            "/api/config", json={"photometry.min_comparisons": minimum}, headers=AUTH
+        )
+        assert answer.status_code == 200, answer.text
+        job = run_job(
+            rerun_client,
+            rerun_client.post("/api/review/rerun", json={"session": str(session)}, headers=AUTH),
+        )
+        assert job["state"] == "done", job
+        out = Path(job["result"]["out_dir"])
+        return list(csv.DictReader(next(out.glob("target_*.csv")).open()))
+
+    left_out = target_rows(len(comps) - 1)
+    assert {r["relative_comps_used"] for r in left_out} == {str(len(comps) - 1)}
+    assert {r["suspect"] for r in left_out} == {"0"}
+    kept = target_rows(len(comps))
+    assert {r["relative_comps_used"] for r in kept} == {str(len(comps))}
+    assert {r["suspect"] for r in kept} == {"1"}
+
+
+def test_a_re_run_without_an_answer_from_gaia_says_so_s89(tmp_path, monkeypatch):
+    path = tmp_path / "XX_Test_ir_light_00001.fit"
+    _write(path, 0)
+    req = _request([path], tmp_path / "out")
+
+    def lookup(_tset, cancel=None):
+        raise RuntimeError("The Gaia catalogue cannot be reached.")
+
+    req.proper_motions = lookup
+    wanted = [s for s in req.target_set.stars if s.source in ("vsx", "vsp")]
+    result = rerun_module.BatchRun(req).run()
+    assert result.stars_no_proper_motion == len(wanted) > 0
+
+
+def _name_telescope(session: Path, name: str, **cards) -> None:
+    for path in (session / "lights").glob("*.fit"):
+        with fits.open(path, mode="update") as hdul:
+            hdul[0].data = (hdul[0].data.astype(np.int32) + 1100).astype(np.uint16)
+            hdul[0].header.update({"TELESCOP": name, "AIRMASS": 1.2, "SITEELEV": 50.0, **cards})
+
+
+def _rerun_csvs(client, session: Path) -> dict[str, str]:
+    job = run_job(
+        client, client.post("/api/review/rerun", json={"session": str(session)}, headers=AUTH)
+    )
+    assert job["state"] == "done", job
+    out = Path(job["result"]["out_dir"])
+    return {p.name: p.read_text() for p in sorted(out.glob("*_XX_Test_*.csv"))}
+
+
+def test_a_re_run_does_not_depend_on_the_active_telescope_s90(rerun_client, monkeypatch):
+    """The black level, aperture, linearity limit and solve scale are the frames' own."""
+    from argos.core.hardware import active
+
+    session = make_session(rerun_client.root)
+    _name_telescope(session, "ZWO Seestar S30 Pro")
+    scales = []
+    monkeypatch.setattr(
+        rerun_module, "_frame_solver", lambda *a: scales.append(a[4].key) or (lambda green: WCS)
+    )
+    results, plans = [], []
+    for key in ("s30pro", "s50", "s50pro"):
+        rerun_client.hub.config.set_internal({"hardware.profile": key}, source="api")
+        assert active.profile().key == key
+        plan = rerun_client.post(
+            "/api/review/rerun/plan", json={"session": str(session)}, headers=AUTH
+        ).json()
+        plans.append(plan["params"])
+        results.append(_rerun_csvs(rerun_client, session))
+    assert len(results[0]) == 5
+    assert results[1] == results[0] and results[2] == results[0]
+    assert plans[1] == plans[0] and plans[2] == plans[0]
+    assert plans[0]["egain"] == pytest.approx(0.228)
+    assert scales == ["s30pro"] * 3
+
+
+@pytest.mark.parametrize(
+    ("telescope", "driver_said", "status", "merr_na", "warned"),
+    [
+        ("ZWO Seestar S50 Pro", False, "unknown", True, ["error_unknown"]),
+        ("ZWO Seestar S50 Pro", True, "unverified", False, ["error_unverified"]),
+        ("ZWO Seestar S30 Pro", True, "measured", False, []),
+    ],
+)
+def test_the_export_says_how_far_the_error_can_be_trusted_s90(
+    rerun_client, telescope, driver_said, status, merr_na, warned
+):
+    """An S50 Pro frame never takes the selected S30 Pro's gain, and its MERR is ``na`` or
+    warned about; the S30 Pro's own measurement replaces what its driver wrote."""
+    session = make_session(rerun_client.root)
+    _name_telescope(session, telescope)
+    for path in (session / "lights").glob("*.fit"):
+        with fits.open(path, mode="update") as hdul:
+            hdul[0].header["EGAIN"] = (0.8, "[e-/ADU] electron gain (driver)")
+            if not driver_said:
+                del hdul[0].header["EGAIN"]
+    name = "target_XX_Test_ir_000-AAA-001.csv"
+    rows = list(csv.DictReader(_rerun_csvs(rerun_client, session)[name].splitlines()))
+    assert [r["gain_status"] for r in rows] == [status] * 4
+    preview = rerun_client.post(
+        "/api/export/aavso/preview",
+        json={"source": {"kind": "import", "path": str(next(session.rglob(name)))}},
+        headers=AUTH,
+    ).json()
+    data = [ln.split(",") for ln in preview["head"].splitlines() if not ln.startswith("#")]
+    assert data and all((row[3] == "na") == merr_na for row in data)
+    assert [(w["code"], w["count"]) for w in preview["warnings"]] == [(c, 4) for c in warned]
+
+
+def test_one_anchor_does_not_leave_a_turning_field_behind_s91(tmp_path, monkeypatch):
+    """One anchor gives a shift, never a rotation: XX Cyg 2026-08-29 had apertures 7 px off
+    most of the field on every other frame, none flagged. Each such frame is solved."""
+    session, solutions = make_turning_session(tmp_path, n=5)
+    alone = TargetSet(object_name="XX Test")
+    for star in (TARGET, COMPS[0]):
+        alone.set_role(star)
+    corner = WCS.pixel_to_radec(5.0, 5.0)
+    off = []
+    real = rerun_module.measure_frame
+
+    def spy(green, wcs, *args, **kwargs):  # the tracker moves on: read it now
+        x, y = wcs.world_to_pixel_deg(corner[0] * 15.0, corner[1])
+        x0, y0 = solutions[green.tobytes()].world_to_pixel_deg(corner[0] * 15.0, corner[1])
+        off.append(math.hypot(x - x0, y - y0))
+        return real(green, wcs, *args, **kwargs)
+
+    monkeypatch.setattr(rerun_module, "measure_frame", spy)
+    paths = discover_light_frames(session, "XX Test").paths
+    request = _request(paths, tmp_path / "out", lambda g: solutions[g.tobytes()], alone)
+    result = BatchRun(request).run()
+    assert result.ok and len(off) == 5
+    assert max(off) < 0.5, off
+
+    # Every other solve fails: the previous solution, counted and said.
+    answers = iter([True, False, True, False, True])
+    request = _request(
+        paths,
+        tmp_path / "half",
+        lambda g: solutions[g.tobytes()] if next(answers) else None,
+        alone,
+    )
+    result = BatchRun(request).run()
+    assert result.frames_previous_solution == 2 and result.frames_unverified == 0
+    notes = rerun_module.RerunService._notes(result, 5, tmp_path / "half", True)
+    assert any("previous frame's solution" in text for _level, text in notes)

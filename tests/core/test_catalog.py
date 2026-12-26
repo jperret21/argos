@@ -292,6 +292,37 @@ def test_vsp_cache_roundtrip() -> None:
     assert [c.auid for c in stars] == ["000-BJX-214", "000-BJX-211"]
 
 
+def test_a_field_saved_nearby_is_used_without_a_network() -> None:
+    """At night on the Seestar's Wi-Fi the field is never centred as it was at home."""
+    vsx_cone_search(83.82, -5.39, 0.4, session=_FakeSession(_VSX_JSON))
+    vsp_chart(83.82, -5.39, 40.0, session=_FakeSession(_VSP_JSON))
+    offline = _FakeSession(raise_exc=requests.ConnectionError("offline"))
+    assert len(vsx_cone_search(83.95, -5.3, 0.4, session=offline)) == 2  # 0.16° away
+    assert len(vsp_chart(83.95, -5.3, 40.0, session=offline)) == 2
+    for ra, dec, radius, limit in (
+        (84.3, -5.39, 0.4, None),  # another field
+        (83.95, -5.3, 1.5, None),  # a wider one
+        (83.95, -5.3, 0.4, 12.0),  # another question
+    ):
+        with pytest.raises(CatalogError):
+            vsx_cone_search(ra, dec, radius, mag_limit=limit, session=offline)
+
+
+def test_with_a_network_the_exact_field_is_asked() -> None:
+    vsx_cone_search(83.82, -5.39, 0.4, session=_FakeSession(_VSX_JSON))
+    online = _FakeSession(_VSX_JSON)
+    vsx_cone_search(84.1, -5.2, 0.4, session=online)
+    assert online.last_params["ra"] == "84.1000"
+
+
+def test_the_offline_message_is_for_the_observer() -> None:
+    offline = _FakeSession(raise_exc=requests.ConnectionError("HTTPSConnectionPool(host='x')"))
+    with pytest.raises(CatalogError) as caught:
+        vsx_cone_search(83.82, -5.39, 0.4, session=offline)
+    assert "HTTPSConnectionPool" not in str(caught.value)
+    assert "internet connection" in str(caught.value)
+
+
 # --- error handling -------------------------------------------------------- #
 
 
@@ -305,3 +336,14 @@ def test_bad_json_raises_catalog_error() -> None:
     sess = _FakeSession(json_exc=ValueError("not json"))
     with pytest.raises(CatalogError):
         vsp_chart(0, 0, 10, session=sess)
+
+
+def test_a_site_that_is_down_is_named_as_such() -> None:
+    """No raw URL, and no advice about the internet connection: it works."""
+    response = requests.Response()
+    response.status_code = 504
+    down = _FakeSession(raise_exc=requests.HTTPError("504 for url: https://x", response=response))
+    with pytest.raises(CatalogError) as caught:
+        vsx_cone_search(83.82, -5.39, 0.4, session=down)
+    assert "error 504" in str(caught.value)
+    assert "url" not in str(caught.value) and "internet" not in str(caught.value)

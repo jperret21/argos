@@ -645,6 +645,10 @@ def test_alpaca_adapter_reads_the_driver_site(monkeypatch):
 
     monkeypatch.setattr(adapter, "Telescope", NonTopocentric)
     assert adapter.AlpacaMount("h", 1).driver_site == (48.85, 2.35, None)
+    NonTopocentric.device_site = (0.0, 0.0)  # never set in the driver: no place to compare
+    assert adapter.AlpacaMount("h", 1).driver_site is None
+    NonTopocentric.device_site = (0.0, 2.35)  # on the equator: a place
+    assert adapter.AlpacaMount("h", 1).driver_site == (0.0, 2.35, None)
     NonTopocentric.device_site = None
     assert adapter.AlpacaMount("h", 1).driver_site is None
     FixtureTelescope.site = (37.0, -122.0, 50.0)  # what Telescope.connect kept (topocentric)

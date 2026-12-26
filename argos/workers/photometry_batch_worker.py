@@ -59,6 +59,7 @@ from argos.core.photometry.tracking import (
     off_centre,
     rotation_resolve_due,
     select_tracking_anchors,
+    tracker_search_r,
 )
 from argos.core.photometry.uncertainty import apply_systematic_floor, estimate_systematic_floor
 from argos.core.session.diagnostics import SessionDiagnostics
@@ -265,6 +266,8 @@ class BatchResult:
     #: S69 (a): re-solves for rotation that failed (no solution, or its apertures
     #: failed the lock check): the apertures followed the tracker.
     frames_rotation_unsolved: int = 0
+    #: S91: guided by 1 or 2 stars, own solve failed: the previous frame's solution.
+    frames_previous_solution: int = 0
     #: S67: frames with no detection (a target below SNR 3: its points; a target's zero
     #: point more than 1 mag from its median over the run: every point), flagged suspect.
     frames_no_detection: int = 0
@@ -338,6 +341,7 @@ class PhotometryBatchWorker(QThread):
         self._rotation_attempted: float | None = None
         self._rotation_failed_logged = False
         self._frames_rotation_unsolved = 0
+        self._frames_previous_solution = 0
         # S69 (b): off-centre stars measured, and one WARN per run; frames whose target
         # got no point (every comparison off-centre).
         self._stars_off_centre = 0
@@ -474,6 +478,7 @@ class PhotometryBatchWorker(QThread):
                 stars_off_centre=self._stars_off_centre,
                 frames_no_target_point=self._frames_no_target_point,
                 frames_rotation_unsolved=self._frames_rotation_unsolved,
+                frames_previous_solution=self._frames_previous_solution,
                 frames_no_detection=self._frames_no_detection,
                 frames_header_airmass=self._frames_header_airmass,
                 frames_site_wrong=self._frames_site_wrong,
@@ -569,6 +574,7 @@ class PhotometryBatchWorker(QThread):
                 stars_off_centre=self._stars_off_centre,
                 frames_no_target_point=self._frames_no_target_point,
                 frames_rotation_unsolved=self._frames_rotation_unsolved,
+                frames_previous_solution=self._frames_previous_solution,
                 frames_no_detection=self._frames_no_detection,
                 frames_header_airmass=self._frames_header_airmass,
                 frames_site_wrong=self._frames_site_wrong,
@@ -767,7 +773,9 @@ class PhotometryBatchWorker(QThread):
         self._reference_index = self._file_index
         self._rotation_attempted = None
         self._tracker = self._build_tracker(green)
-        self._tracker.update(green)
+        # S91: this frame's own solution has its rotation; 1 or 2 anchors would spoil it.
+        steady = len(self._anchor_stars) >= _LOCK_VERIFY_MIN_ANCHORS
+        self._tracker.update(green, allow_rotation=steady)
         return TrackedWCS(self._reference, self._tracker)
 
     def _resolve_rotation(self, green, wcs, diag, frame_no: int, fname: str):
@@ -888,15 +896,20 @@ class PhotometryBatchWorker(QThread):
         verified, offsets)``, the offsets of the frame's final solution.
         """
         n = self._centred_anchors(offsets)
+        fresh = self._tracker is not None and self._fresh(wcs)
         if (
             self._tracker is None
             or not self._anchor_stars
             or n >= _LOCK_VERIFY_MIN_ANCHORS
-            or self._fresh(wcs)
+            or (fresh and self._reference_index == self._file_index)
         ):
             self._unverified_logged = False
             return wcs, True, offsets
-        solution = self._solve(green, fname)
+        # S91: 1 or 2 anchors follow a shift, not the field's rotation: the frame's own
+        # solution first, the previous frame's only when it does not solve.
+        kept = (self._reference, self._reference_index, self._tracker, self._anchor_stars)
+        before = offsets
+        solution = self._solve(green, fname, flags=not fresh)
         if solution is not None:
             tracked = self._adopt(solution, green)
             offsets = self._centring(green, tracked)
@@ -908,7 +921,13 @@ class PhotometryBatchWorker(QThread):
                 self._unverified_logged = False
                 diag.record("event", frame=frame_no, what="lock_verified_by_solve", anchors=n)
                 return tracked, True, offsets
-            wcs = tracked
+            if not fresh:
+                wcs = tracked
+        if fresh:  # verified on the previous frame's solution (S56 as amended)
+            self._reference, self._reference_index, self._tracker, self._anchor_stars = kept
+            self._unverified_logged = False
+            self._frames_previous_solution += 1
+            return wcs, True, before
         self._frames_unverified += 1
         if not self._unverified_logged:
             self._unverified_logged = True  # once per episode
@@ -999,7 +1018,7 @@ class PhotometryBatchWorker(QThread):
         self._anchor_stars = anchors
         xy = [wcs.world_to_pixel_deg(s.ra_deg, s.dec_deg) for s in anchors]
         h, w = green.shape
-        search_r = max(8.0, 2.0 * self._req.params.aperture_px(None))
+        search_r = tracker_search_r(self._req.params)
         return ApertureTracker(
             [(float(x), float(y)) for x, y in xy],
             frame_center=(w / 2.0, h / 2.0),
@@ -1068,6 +1087,7 @@ class PhotometryBatchWorker(QThread):
                 ),
                 relative_flux=res.relative.flux_ratio if res.relative else None,
                 relative_flux_err=res.relative.flux_ratio_err if res.relative else None,
+                gain_status=self._params.gain_status,
             )
             lc = curves.setdefault(
                 key,

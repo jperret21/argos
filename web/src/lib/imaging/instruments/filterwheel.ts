@@ -44,6 +44,7 @@ export function wheelReason(
 ): string | null {
   if (ctx.cameraOwner === 'autofocus') return 'Autofocus owns the camera';
   if (ctx.cameraOwner === 'sequence') return 'The sequence owns the camera';
+  if (ctx.cameraOwner === 'calibrate') return 'Darks or flats are being taken';
   if (!w) return null;
   if (w.state === 'disconnected') return w.slots.length ? null : 'No filter slots in the active profile';
   return null;

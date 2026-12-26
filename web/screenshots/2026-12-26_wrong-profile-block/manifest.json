@@ -1,0 +1,48 @@
+{
+  "title": "A run on the wrong telescope profile is refused",
+  "date": "2026-12-26",
+  "summary": "Plan, readiness list: a camera that names itself a Seestar S50 Pro while the profile is the S30 Pro (simulator server with that name forced). Start is refused until the right telescope is chosen or Run anyway is pressed. Headless Chrome 1440x900, scale 1. Night Red: 2 of 2 pass.",
+  "scale": 1,
+  "shots": [
+    {
+      "file": "profile-accepted-night-red.png",
+      "caption": "After Run anyway: a note stays, Start is enabled.",
+      "tags": [
+        "plan",
+        "preflight",
+        "profile",
+        "night-red"
+      ]
+    },
+    {
+      "file": "profile-block-charcoal.png",
+      "caption": "The run is refused, with the reason and the override; the keyboard focus is on Check again.",
+      "tags": [
+        "plan",
+        "preflight",
+        "profile",
+        "charcoal"
+      ]
+    },
+    {
+      "file": "profile-block-night-red.png",
+      "caption": "The run is refused, with the reason and the override; the keyboard focus is on Check again.",
+      "tags": [
+        "plan",
+        "preflight",
+        "profile",
+        "night-red"
+      ]
+    },
+    {
+      "file": "profile-block-observatory.png",
+      "caption": "The run is refused, with the reason and the override; the keyboard focus is on Check again.",
+      "tags": [
+        "plan",
+        "preflight",
+        "profile",
+        "observatory"
+      ]
+    }
+  ]
+}

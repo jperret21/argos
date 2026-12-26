@@ -68,7 +68,7 @@ from argos.core.imaging.metrics import (
 )
 from argos.core.imaging.platesolve import angular_separation_deg, format_dec_dms, format_ra_hms
 from argos.core.photometry.aperture import measure_aperture
-from argos.core.photometry.tracking import TrackedWCS, select_tracking_anchors
+from argos.core.photometry.tracking import TrackedWCS, select_tracking_anchors, tracker_search_r
 from argos.server import field_catalog as fc
 from argos.server.errors import ApiError
 from argos.server.field_measure import FrameMeasurer
@@ -176,6 +176,11 @@ class Frame:
     #: S83: a camera frame's gain setting: its e-/ADU (the Camera form's when None).
     gain: int | None = None
 
+    @property
+    def profile(self) -> Any:
+        """The telescope an opened frame names (S90); None: the active one."""
+        return (self.scintillation or {}).get("profile")
+
 
 #: S50: a camera frame's solution more than this fraction from the session's first
 #: good solve is refused (release ``astrometry_controller.SCALE_TOLERANCE``). The
@@ -196,6 +201,7 @@ class Pilot:
     raw: np.ndarray
     seq: int
     egain: float | None = None  # the frame's own e-/ADU (S41)
+    profile: Any = None  # the telescope it names (S90)
 
 
 def _origin_family(origin: str) -> str:
@@ -218,6 +224,7 @@ class FieldService:
         self._auto_before_sequence: bool | None = None
         self._solving: dict[str, Any] | None = None
         self._solve_cancel: threading.Event | None = None
+        self._sub_cancel: threading.Event | None = None  # S95: solve_sub's
         self._reason: str | None = None
         self._message: str | None = None
         self._generation = 0
@@ -235,6 +242,7 @@ class FieldService:
         self._ref_raw: np.ndarray | None = None
         self._ref_seq: int | None = None
         self._ref_egain: float | None = None
+        self._ref_profile: Any = None  # the telescope it names (S90)
         self._detected: list[tuple[float, float]] = []
         self._detected_anchors: list[tuple[float, float, float]] = []
         #: The state a cancelled or discarded attempt returns to.
@@ -309,9 +317,10 @@ class FieldService:
     def close(self) -> None:
         self._closed = True
         with self._hub._lock:
-            cancel = self._solve_cancel
-        if cancel is not None:
-            cancel.set()
+            cancels = (self._solve_cancel, self._sub_cancel)
+        for cancel in cancels:
+            if cancel is not None:
+                cancel.set()
         if self._refetch_timer is not None:
             self._refetch_timer.cancel()
         with self._frame_cond:
@@ -547,7 +556,14 @@ class FieldService:
                 return None
             if green_shape(frame.raw) != self._green_shape:
                 return None
-            return Pilot(self._tracked_wcs(), self._green_shape, frame.raw, frame.seq, frame.egain)
+            return Pilot(
+                self._tracked_wcs(),
+                self._green_shape,
+                frame.raw,
+                frame.seq,
+                frame.egain,
+                frame.profile,
+            )
 
     def project_reference(self, ra_deg: float, dec_deg: float) -> tuple[float, float] | None:
         """A sky position in reference frame px, or None (unsolved / off frame)."""
@@ -831,6 +847,46 @@ class FieldService:
                     self._frame_pending = frame
                 self._frame_cond.notify()
 
+    def solve_sub(self, frame_seq: int, raw: np.ndarray) -> Any | None:
+        """S95: a run's sub solved for its own measurement; its WCS, or None.
+
+        Called on the photometry thread, without its lock. The field's own solve of
+        that sub is used when there is one (awaited while it runs). Otherwise ASTAP
+        runs here: the field's reference, layers and cadence are left alone. None when
+        automatic identification is off, the sub does not solve, its plate scale is
+        wrong (S50) or the field was invalidated meanwhile.
+        """
+        while True:
+            with self._hub._lock:
+                if self._closed or not self._auto:
+                    return None
+                if self._wcs is not None and self._ref_seq == frame_seq:
+                    return self._wcs
+                solving = self._solving
+                if solving is None or solving.get("frame_seq") != frame_seq:
+                    invalidations = self._invalidations
+                    hint = self._mount_radec()
+                    cancel = self._sub_cancel = threading.Event()
+                    break
+            time.sleep(0.02)
+        gs = green_shape(raw)
+        settings = build_solve_settings(self._hub.config.get, gs, live=True, mount_radec=hint)
+        try:
+            result = solve_green(extract_plane(raw, VIEW_G), settings, cancel)
+        except SolveCancelled:
+            return None
+        wcs = wcs_from_result(result, gs) if result.solved else None
+        scale = _green_scale_arcsec(wcs) if wcs is not None else None
+        profile = self._hub.config.get("hardware.profile", None)
+        with self._hub._lock:
+            if wcs is None or self._invalidations != invalidations:
+                return None
+            ref = self._scale_ref
+        if scale is not None and ref is not None and ref[1] == profile and ref[2] == gs:
+            if abs(scale / ref[0] - 1.0) > SCALE_TOLERANCE:
+                return None
+        return wcs
+
     def _due(self, mount: tuple[float, float] | None) -> bool:
         """``_due`` (``astrometry_controller.py:135-154``). Lock held."""
         if self._wcs is None or self._resolve_due_flag:
@@ -943,7 +999,7 @@ class FieldService:
             self._resolve_due_flag = False  # S48: this attempt is the re-solve
             reticle = self._reticle_target()
         settings = build_solve_settings(
-            self._hub.config.get, gs, live=(mode == "auto"), mount_radec=hint
+            self._hub.config.get, gs, live=(mode == "auto"), mount_radec=hint, profile=frame.profile
         )
         if hint_source == "mount":
             text = f" (hint RA {hint[0]:.3f}h Dec {hint[1]:+.2f}°)"
@@ -1107,6 +1163,7 @@ class FieldService:
             self._ref_raw = frame.raw
             self._ref_seq = frame.seq
             self._ref_egain = frame.egain
+            self._ref_profile = frame.profile
             self._detected = detected
             self._detected_anchors = anchors_detected
             self._ref_stars = ref_stars
@@ -1273,6 +1330,8 @@ class FieldService:
         """Lock held. A running solve is cancelled and released: its field is gone."""
         if self._solve_cancel is not None:
             self._solve_cancel.set()
+        if self._sub_cancel is not None:
+            self._sub_cancel.set()  # S95
         self._solving = None
         self._solve_cancel = None
         self._invalidations += 1
@@ -1291,6 +1350,7 @@ class FieldService:
         self._ref_raw = None
         self._ref_seq = None
         self._ref_egain = None
+        self._ref_profile = None
         self._detected = []
         self._detected_anchors = []
         self._ref_stars = []
@@ -1529,7 +1589,7 @@ class FieldService:
                 result=self._catalog_result or fc.CatalogResult(),
                 point_identities=list(self._point_identities),
             )
-            ref = (self._ref_raw, self._ref_seq, self._ref_egain)
+            ref = (self._ref_raw, self._ref_seq, self._ref_egain, self._ref_profile)
             cached = self._quality_cache
         cfg = self._hub.config.get
         limit = float(cfg("catalog.display_mag_limit", 18.0) or 18.0)
@@ -1546,7 +1606,7 @@ class FieldService:
         ):
             return
         if measure:
-            quality = self._candidate_quality(ctx, ref[0], ref[1], ref[2])
+            quality = self._candidate_quality(ctx, *ref)
             with self._hub._lock:
                 if generation != self._generation:
                     return
@@ -1613,12 +1673,16 @@ class FieldService:
             return round(float(mags["B"]) - float(mags["V"]), 4)
         return None
 
-    def _candidate_quality(self, ctx, raw, seq, egain: float | None = None) -> dict[str, Any]:
+    def _candidate_quality(
+        self, ctx, raw, seq, egain: float | None = None, profile: Any = None
+    ) -> dict[str, Any]:
         """Peak, SNR and saturation of every VSP star on the solved frame (pilot rule).
 
         An opened frame's own e-/ADU (``egain``, S41) before the live chain.
         """
-        params = self._hub.targets.params(egain if egain is not None else self._hub.targets.egain())
+        params = self._hub.targets.params(
+            egain if egain is not None else self._hub.targets.egain(), profile
+        )
         fwhm = self._hub.targets.geometry()["fwhm_px"]
         r_ap = params.aperture_px(fwhm)
         r_in = max(params.annulus_in_px, r_ap + 1.0)
@@ -1757,7 +1821,7 @@ class FieldService:
         tset = self._hub.targets.target_set()
         params = self._hub.targets.params()
         h, w = gs
-        search_r = max(8.0, 2.0 * params.aperture_px(None))
+        search_r = tracker_search_r(params)
         margin = search_r + 2.0  # the centroid window fits in the frame (tracking.py:99-105)
         candidates = tset.by_role(ROLE_COMPARISON) + tset.by_role(ROLE_CHECK)
         # S69 (GUARD: set_neighbours): a candidate beside a brighter star of the set is no

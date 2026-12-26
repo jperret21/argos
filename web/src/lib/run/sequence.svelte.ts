@@ -166,6 +166,18 @@ export class SequenceStore {
     return sequenceApi.start(client, startAt);
   }
 
+  /** Accept the profile mismatch, then check again. */
+  async acceptProfile(client: SeqClient | null = this.client): Promise<void> {
+    if (!client) return;
+    try {
+      await sequenceApi.acceptProfile(client);
+    } catch (err) {
+      this.preflightError = err instanceof Error ? err.message : String(err);
+      return;
+    }
+    await this.loadPreflight(client);
+  }
+
   pause(client: SeqClient | null = this.client): Promise<unknown> {
     return client ? sequenceApi.pause(client) : Promise.reject(new Error('Not connected to the ARGOS server'));
   }

@@ -54,6 +54,11 @@ _CACHE_FRESH_S = 7 * 86400.0  # younger than this → no network round-trip
 # Quantisation grid for query coordinates — 0.05° = 3′, well under any frame's
 # margin once the radius is padded by _CENTER_STEP_DEG.
 _CENTER_STEP_DEG = 0.05
+#: Without a network, a field saved within this fraction of the asked radius is used:
+#: about 1.1° for an S30 Pro (2.3°), 0.4° for an S50.
+_NEARBY_FRACTION = 0.5
+#: Parameters that say where and how wide, not what.
+_FIELD_KEYS = frozenset({"ra", "dec", "radius", "fov"})
 
 
 class CatalogError(RuntimeError):
@@ -198,10 +203,58 @@ def _cache_load(path: Path) -> tuple[Any, float] | None:
         return None
 
 
-def _cache_store(path: Path, data: Any) -> None:
+def _centre(params: dict[str, Any]) -> tuple[float, float] | None:
+    ra, dec = _float_or_none(params.get("ra")), _float_or_none(params.get("dec"))
+    return None if ra is None or dec is None else (ra, dec)
+
+
+def _cache_nearby(url: str, params: dict[str, Any]) -> tuple[Any, float, float] | None:
+    """The saved answer to the same query on the nearest centre within ``_NEARBY_FRACTION``:
+    ``(data, age_seconds, separation_deg)``, or None.
+
+    Only for a network that is down: the telescope never points twice at the same
+    centre to 0.05°, so a field saved at home was not found again at night on the
+    Seestar's own Wi-Fi. Entries written before 0.5.1 do not say what they answer.
+    """
+    centre = _centre(params)
+    if centre is None:
+        return None
+    size, per_radius = ("radius", 1.0) if "radius" in params else ("fov", 120.0)  # arcmin
+    limit = _NEARBY_FRACTION * float(params[size]) / per_radius
+    best: tuple[Any, float, float] | None = None
+    for path in _CACHE_DIR.glob("*.json"):
+        try:
+            entry = json.loads(path.read_text(encoding="utf-8"))
+            saved = entry["params"]
+            other = _centre(saved)
+            if entry["url"] != url or other is None:
+                continue
+            if any(saved.get(k) != params[k] for k in params if k not in _FIELD_KEYS):
+                continue
+            if float(saved[size]) < 0.9 * float(params[size]):
+                continue
+            separation = _separation_deg(centre, other)
+            if separation <= limit and (best is None or separation < best[2]):
+                best = (entry["data"], time.time() - float(entry["fetched_at"]), separation)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return best
+
+
+def _separation_deg(a: tuple[float, float], b: tuple[float, float]) -> float:
+    (ra1, dec1), (ra2, dec2) = (tuple(map(math.radians, p)) for p in (a, b))
+    h = (
+        math.sin((dec2 - dec1) / 2) ** 2
+        + math.cos(dec1) * math.cos(dec2) * math.sin((ra2 - ra1) / 2) ** 2
+    )
+    return math.degrees(2 * math.asin(min(1.0, math.sqrt(h))))
+
+
+def _cache_store(path: Path, data: Any, url: str = "", params: dict | None = None) -> None:
+    entry = {"fetched_at": time.time(), "url": url, "params": params or {}, "data": data}
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"fetched_at": time.time(), "data": data}), encoding="utf-8")
+        path.write_text(json.dumps(entry), encoding="utf-8")
     except OSError as exc:  # a full disk must not sink the query itself
         logger.warning("catalog cache write failed: %s", exc)
 
@@ -214,7 +267,14 @@ def _fetch_json(url: str, params: dict[str, Any], timeout: float, session: Any) 
         resp.raise_for_status()
         return resp.json()
     except requests.RequestException as exc:
-        raise CatalogError(f"catalog request failed: {exc}") from exc
+        logger.warning("catalog request failed: %s", exc)
+        if isinstance(exc, (requests.ConnectionError, requests.Timeout)):
+            raise CatalogError("The AAVSO catalogue cannot be reached.") from exc
+        status = getattr(exc.response, "status_code", None)
+        raise CatalogError(
+            f"The AAVSO site is not working right now (error {status or 'unknown'}): "
+            "try again in a few minutes."
+        ) from exc
     except ValueError as exc:  # JSON decode
         raise CatalogError(f"catalog returned invalid JSON: {exc}") from exc
 
@@ -235,8 +295,23 @@ def _get_json(url: str, params: dict[str, Any], timeout: float, session: Any) ->
                 cached[1] / 86400.0,
             )
             return cached[0]
-        raise CatalogError(f"{exc} (no cached result for this field)") from exc
-    _cache_store(path, data)
+        nearby = _cache_nearby(url, params)
+        if nearby is not None:
+            logger.warning(
+                "catalog unreachable — serving the field saved %.2f° away (%.1f days old);"
+                " stars at the frame's edge may be missing",
+                nearby[2],
+                nearby[1] / 86400.0,
+            )
+            return nearby[0]
+        if isinstance(exc.__cause__, (requests.ConnectionError, requests.Timeout)):
+            raise CatalogError(
+                f"{exc} This field is not saved on this computer yet: identify it once with "
+                "an internet connection (the Seestar's own Wi-Fi has none), and it stays "
+                "available."
+            ) from exc
+        raise
+    _cache_store(path, data, url, params)
     return data
 
 

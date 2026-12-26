@@ -4,12 +4,17 @@
   -D / -d flags it passes) is re-read after every change of the three ASTAP
   keys, from any client. The database set and a database folder are passed
   together (-D and -d, S24). The automatic-solving keys sit under Advanced
-  (Q-C4).
+  (Q-C4). With no ASTAP, [Install ASTAP] starts the server's `astap_install` job
+  (the program, and D05 when no star database is found); with ASTAP alone,
+  [Download star database] starts `star_database` (D05, 102 MB). Only on a press;
+  the progress survives a reload.
 -->
 <script lang="ts">
   import type { AstapState } from '../../api/types';
+  import type { JobEntry } from '../../app/jobs';
   import { useApp } from '../../app/state.svelte';
   import Control from '../../components/Control.svelte';
+  import JobProgress from '../../components/JobProgress.svelte';
   import StatusBadge from '../../components/StatusBadge.svelte';
   import SettingsBlock from '../SettingsBlock.svelte';
 
@@ -63,6 +68,54 @@
   });
 
   const found = $derived(!!astap?.astap);
+
+  // -- Installing ASTAP, or its star database alone ----------------------------
+  const active = (j: JobEntry | null): boolean => j?.state === 'queued' || j?.state === 'running';
+  const programJob = $derived(app.jobs.latest('astap_install'));
+  const databaseJob = $derived(app.jobs.latest('star_database'));
+  const programShown = $derived(
+    active(programJob) || (!active(databaseJob) && (!found || (programJob?.state === 'failed' && !databaseJob))),
+  );
+  const job = $derived(programShown ? programJob : databaseJob);
+  const downloading = $derived(active(job));
+  let starting = $state(false);
+  let downloadError: string | null = $state(null);
+
+  // Also for a download started before a reload, or in another window.
+  // A failed or cancelled install may still have placed the program.
+  const ended = $derived(
+    [programJob, databaseJob].map((j) => (j && !active(j) ? j.id : '')).join('|'),
+  );
+  $effect(() => {
+    if (ended === '|') return;
+    void refresh();
+    app.refreshAstap();
+  });
+
+  async function download(program: boolean): Promise<void> {
+    if (starting || downloading) return;
+    starting = true;
+    downloadError = null;
+    try {
+      const answer = await (program ? app.client.startAstapInstall() : app.client.startStarDatabase());
+      app.jobs.ingest(answer.job);
+      starting = false;
+      const final = await app.waitJob(answer.job_id);
+      if (final.state !== 'done') return;
+      // A folder or set that names a missing database would hide the one just installed.
+      const stale = {
+        ...(app.configValues?.['astrometry.database_path'] ? { 'astrometry.database_path': '' } : {}),
+        ...(![undefined, '', 'D05'].includes(app.configValues?.['astrometry.database'] as string | undefined)
+          ? { 'astrometry.database': '' }
+          : {}),
+      };
+      if (Object.keys(stale).length) await app.patchConfig(stale);
+    } catch (err) {
+      downloadError = err instanceof Error ? err.message : String(err);
+    } finally {
+      starting = false;
+    }
+  }
 </script>
 
 <div class="page">
@@ -105,6 +158,52 @@
         {#if astap.database_ignored}
           <p class="line note">The database set {astap.database} is not passed to ASTAP.</p>
         {/if}
+        {#if job && (downloading || job.state === 'failed' || !found || !astap.database_found)}
+          <div class="download">
+            <JobProgress
+              {job}
+              title={programShown ? 'ASTAP' : 'Star database'}
+              now={app.clock}
+              oncancel={(id) => void app.jobs.cancel(id)}
+              ondismiss={(id) => app.jobs.dismiss(id)}
+              onretry={() => void download(programShown)}
+            />
+          </div>
+        {/if}
+        {#if astap.installable && !downloading && job?.state !== 'failed'}
+          <div class="download offer">
+            <Control
+              icon="save"
+              label="Install ASTAP"
+              showLabel
+              size="s"
+              tooltip="top"
+              tooltipText="The ASTAP program by Han Kleijn (free, MPL 2.0), from its project on SourceForge"
+              busy={starting}
+              disabledReason={app.linkOpen ? null : 'the ARGOS server is not reachable'}
+              onclick={() => void download(true)}
+            />
+            <span class="muted">
+              {astap.database_found ? 'About 1 MB.' : 'With its D05 star database, about 100 MB.'} Needs the internet: the Seestar's own Wi-Fi has none.
+            </span>
+          </div>
+        {:else if !astap.database_found && !downloading && job?.state !== 'failed'}
+          <div class="download offer">
+            <Control
+              icon="save"
+              label="Download star database"
+              showLabel
+              size="s"
+              tooltip="top"
+              tooltipText="ASTAP's D05 set, about 100 MB, from the ASTAP project on SourceForge"
+              busy={starting}
+              disabledReason={app.linkOpen ? null : 'the ARGOS server is not reachable'}
+              onclick={() => void download(false)}
+            />
+            <span class="muted">D05, about 100 MB. Needs the internet: the Seestar's own Wi-Fi has none.</span>
+          </div>
+        {/if}
+        {#if downloadError}<p class="line bad" role="alert">{downloadError}</p>{/if}
       {:else}
         <p class="line muted">Detecting ASTAP…</p>
       {/if}
@@ -163,6 +262,15 @@
   .muted,
   .note {
     color: var(--text-muted);
+  }
+  .download {
+    margin-top: var(--space-2);
+    font-size: var(--text-s);
+  }
+  .offer {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
   }
   .bad {
     color: var(--fg);
