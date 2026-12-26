@@ -575,6 +575,7 @@ class PhotometryService:
         self._rotation_attempted: float | None = None
         #: S95: the last sub solved for its own measurement (WCS, seq, raw frame).
         self._own: tuple[Any, int, np.ndarray] | None = None
+        self._invalidated = 0  # how many times the field's solution was dropped
         self._off_centre_logged = False
         self._repaired = RepairedPixels()  # S86: the camera's, kept from one object to the next
         self._repaired_logged = False
@@ -689,6 +690,7 @@ class PhotometryService:
             self._tracker_anchors = 0
             self._rebase = None
             self._own = None  # S95
+            self._invalidated += 1
             self._tracker_generation = None
             self._unverified_logged = False  # S56: a slew or invalidation ends the episode
             self._repoint_refused = []
@@ -1303,10 +1305,12 @@ class PhotometryService:
         except _OwnSolutionDue as due:
             request = replace(request, own_tried=True, pointing=due.pointing)
         # Without the lock: a solve takes from 0.1 s to its time limit.
+        invalidated = self._invalidated
         wcs = self._own_solution(request)
         if wcs is not None:
             with self._lock:
-                self._own = (wcs, request.frame_seq, request.raw)
+                if self._invalidated == invalidated:  # else a slew left that field
+                    self._own = (wcs, request.frame_seq, request.raw)
             request = replace(
                 request, wcs=wcs, solved_seq=request.frame_seq, solved_raw=request.raw
             )
