@@ -1040,7 +1040,9 @@ SiteCheck = {"state": "ok"|"mismatch"|"unknown",
   it slews), on the first reading once `site.name`, `site.latitude` and
   `site.longitude` have stayed unchanged for 2 s after a change
   (`"site_change"`; latitude and longitude are separate commits, so the
-  pause keeps a half-typed site from being compared and logged), and on
+  pause keeps a half-typed site from being compared and logged), also when a
+  driver that answered 0/0 at the connection gives its site (S98: asked again
+  every 30 s; a Seestar answers 0/0 until its arm has opened), and on
   `POST /api/site/check`
   (`"manual"`, from the latest reading, `409 not_connected` without a
   mount). Before the first such reading the state is `unknown` /

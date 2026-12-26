@@ -161,7 +161,7 @@ the observer. `clock.check_online` in Settings turns it off.
 | Wrong telescope profile | a warning; the run started all the same | the run is refused until the right telescope is chosen or "Run anyway" is pressed, which `session.json` records |
 | Closed arm | the mount took the move | jog, GoTo and Center refused |
 | Jog | a second jog refused as a GoTo (live) | accepted (live) |
-| Mount site | a driver that answers 0/0 (never set) was taken at its word: a false "site mismatch" thousands of km away | ignored; the mount's pointing is still compared with the Settings site |
+| Mount site | a driver that answers 0/0 (never set) was taken at its word: a false "site mismatch" thousands of km away | ignored; the mount's pointing is still compared with the Settings site. Asked again every 30 s: a Seestar gives its site once its arm has opened (S98, not seen live) |
 | Profile check | false mismatch on a portrait S30 Pro (live) | none (live) |
 | First run | no word when Alpaca is off or ASTAP has no star database | both said, and the database downloads from Settings |
 | ASTAP | to find and install by hand, with its star database | **Install ASTAP** in Settings downloads both from the ASTAP project (macOS arm64, Linux x86-64; the Linux program has not been run here) |
