@@ -42,7 +42,7 @@
   import RunTransport from '../run/RunTransport.svelte';
   import LogDrawer from '../shell/LogDrawer.svelte';
   import IssueList from './IssueList.svelte';
-  import { frameWord, indexIssues, issueText, LOCKED_REASON, planBlock, rowProgress, type StepCommand, timeTitle, utcHm } from './model';
+  import { estimateTitle, frameWord, indexIssues, issueText, LOCKED_REASON, planBlock, rowProgress, type StepCommand, timeTitle, utcHm } from './model';
   import PresetsPopover from './PresetsPopover.svelte';
   import RunOptionsCard from './RunOptionsCard.svelte';
   import SavePresetPopover from './SavePresetPopover.svelte';
@@ -151,6 +151,7 @@
       steps: `${steps.length} step${steps.length === 1 ? '' : 's'}${enabled !== steps.length ? ` (${enabled} on)` : ''}`,
       frames: `${d.total_frames} ${frameWord(d.total_frames)}`,
       estimate: `≈ ${duration(d.estimate_s)}`,
+      estimateTitle: estimateTitle(d),
       // Dated when not today (UTC): a start 3 days away never reads as tonight's.
       start: scheduled ? `${dayTime(Date.parse(d.start_utc!) / 1000, now)} UTC` : null,
       startTitle: scheduled ? timeTitle(d.start_utc) : '',
@@ -548,7 +549,7 @@
           <span class="title"><Icon name="nav-sequencer" size={16} /><span class="caps">Steps</span></span>
           {#if totals}
             <span class="totals num" aria-live="polite">
-              <span>{totals.steps}</span><span class="dot">·</span><span>{totals.frames}</span><span class="dot">·</span><span use:tooltip={{ text: 'Estimate from the server: exposure + interval + 3 s per frame, or the cadence; filter moves and autofocus not counted', placement: 'bottom' }}>{totals.estimate}</span>
+              <span>{totals.steps}</span><span class="dot">·</span><span>{totals.frames}</span><span class="dot">·</span><span use:tooltip={{ text: totals.estimateTitle, placement: 'bottom' }}>{totals.estimate}</span>
               {#if totals.start}<span class="dot">·</span><span use:tooltip={{ text: totals.startTitle, placement: 'bottom' }}>starts {totals.start}</span>{/if}
               {#if totals.end && !engaged}<span class="dot">·</span><span use:tooltip={{ text: totals.endTitle, placement: 'bottom' }}>ends ≈ {totals.end}</span>{/if}
               {#if store.pending}<span class="muted"> · saving…</span>{/if}

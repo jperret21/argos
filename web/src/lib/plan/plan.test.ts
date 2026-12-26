@@ -35,7 +35,7 @@ function record(plan: SequencePlan, revision: number): Record<string, unknown> {
   const issues = plan.steps.flatMap((s, i) => (s.exposure_s > 600 ? [{ step: i, field: 'exposure_s', code: 'out_of_range', level: 'error', message: `Exposure ${s.exposure_s} s is outside 0.01-600 s.` }] : []));
   return {
     plan: { schema: 2, ...plan },
-    derived: { total_frames: plan.steps.reduce((a, s) => a + (s.enabled ? s.count : 0), 0), estimate_s: 0, per_step_s: plan.steps.map(() => 0), start_utc: '2026-11-12T20:00:00Z', end_utc: '2026-11-12T20:10:00Z' },
+    derived: { total_frames: plan.steps.reduce((a, s) => a + (s.enabled ? s.count : 0), 0), estimate_s: 0, per_step_s: plan.steps.map(() => 0), overhead_s: 3, overhead_source: 'default', start_utc: '2026-11-12T20:00:00Z', end_utc: '2026-11-12T20:10:00Z' },
     issues,
     ready: !issues.length,
     locked: false,

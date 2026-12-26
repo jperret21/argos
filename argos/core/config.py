@@ -135,7 +135,8 @@ _DEFAULTS: dict[str, Any] = {
     },
     # Differential-photometry preview (notes/photometry_plan.md §6).
     "photometry": {
-        "aperture_fwhm_mult": 2.5,
+        "aperture_fwhm_mult": 1.8,  # S97 (2.5 before): 4 px on the S30 Pro
+        "aperture_default_version": 2,
         "aperture_min_px": 4,
         "annulus_in_px": 8,
         "annulus_out_px": 12,
@@ -215,6 +216,7 @@ class Config:
             _migrate_alpaca_profiles(data, on_disk)
             _migrate_diagnostics_opt_in(data, on_disk)
             _migrate_catalogue_display_limit(data, on_disk)
+            _migrate_aperture_default(data, on_disk)
             logger.debug("Config loaded from %s", _CONFIG_FILE)
             return cls(data)
         except Exception as exc:
@@ -383,6 +385,22 @@ def _migrate_catalogue_display_limit(data: dict, on_disk: dict) -> None:
     catalog["display_mag_limit"] = 18.0
     catalog["display_limit_version"] = 2
     logger.info("Migrated solved-field Gaia display limit to G=18")
+
+
+def _migrate_aperture_default(data: dict, on_disk: dict) -> None:
+    """S97: adopt the smaller default aperture once on upgrade.
+
+    Every saved file holds the old default, 2.5 x FWHM, chosen or not. Another value
+    was chosen and is kept; so is a 2.5 set after the upgrade (version marker).
+    """
+    saved = on_disk.get("photometry") or {}
+    if int(saved.get("aperture_default_version", 0) or 0) >= 2:
+        return
+    photometry = data.setdefault("photometry", {})
+    photometry["aperture_default_version"] = 2
+    if saved.get("aperture_fwhm_mult") == 2.5:
+        photometry["aperture_fwhm_mult"] = 1.8
+        logger.info("Default aperture moved from 2.5 to 1.8 x FWHM")
 
 
 def _migrate_diagnostics_opt_in(data: dict, on_disk: dict) -> None:

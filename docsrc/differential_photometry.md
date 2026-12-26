@@ -206,13 +206,15 @@ Stars outside the set (field stars) are not tested. Before assigning a role,
 zoom in and look at the aperture circle.
 ```
 
-**Why 2.5 × FWHM?** It is not the signal-to-noise optimum, which sits nearer
+**Why 1.8 × FWHM?** The signal-to-noise optimum of a perfectly centred star sits nearer
 1×FWHM ([Howell 1989](https://doi.org/10.1086/132477); optimal extraction in
-[Naylor 1998](https://doi.org/10.1046/j.1365-8711.1998.01314.x)). A wide
-aperture is chosen deliberately: it captures essentially all of the flux, so the
-measurement is insensitive to seeing-dependent aperture losses — which is what
-matters when you are differencing frames taken over hours. The price is sky
-noise and blending, paid knowingly.
+[Naylor 1998](https://doi.org/10.1046/j.1365-8711.1998.01314.x)), but such an aperture
+loses flux as soon as the centring, the focus or the tracking is imperfect. 1.8 × FWHM
+keeps a margin: about 4 green px on an S30 Pro. Up to 0.5.0 the factor was 2.5. On three
+nights of one S30 Pro, constant stars fainter than magnitude 10 scatter 21-37 % less with
+1.8, and bright stars such as RR Lyr are unchanged (S97). Slow errors were checked on one
+long night only: for a transit, compare both settings with a re-run. Never mix two
+apertures in one curve.
 
 ### 3.2 Sky and flux
 
@@ -1110,7 +1112,7 @@ The defaults below are those of 0.5.0.
 
 | Key | Default | Sets |
 |---|---|---|
-| `photometry.aperture_fwhm_mult` | `2.5` | $k$, the aperture-to-FWHM factor — §3.1 (locked during a run) |
+| `photometry.aperture_fwhm_mult` | `1.8` | $k$, the aperture-to-FWHM factor — §3.1 (locked during a run) |
 | `photometry.aperture_min_px` | `4` | $r_\text{min}$, the aperture floor in green px — §3.1 (locked during a run) |
 | `photometry.annulus_in_px` | `8` | $r_\text{in}$, sky annulus inner radius — §3.1 (locked during a run) |
 | `photometry.annulus_out_px` | `12` | $r_\text{out}$, sky annulus outer radius — §3.1 (locked during a run) |

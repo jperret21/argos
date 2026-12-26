@@ -69,7 +69,7 @@ export const PLAN_BAD: SequencePlan = { ...PLAN, object_name: '', repeat: 0, aut
 
 export const DOC: PlanDoc = checkPlanDoc({
   plan: PLAN,
-  derived: { total_frames: 40, estimate_s: 720, per_step_s: PER_STEP(STEPS), start_utc: '2026-11-12T20:30:00Z', end_utc: '2026-11-12T20:42:00Z' },
+  derived: { total_frames: 40, estimate_s: 720, per_step_s: PER_STEP(STEPS), overhead_s: 3, overhead_source: 'default', start_utc: '2026-11-12T20:30:00Z', end_utc: '2026-11-12T20:42:00Z' },
   issues: [],
   ready: true,
   locked: false,

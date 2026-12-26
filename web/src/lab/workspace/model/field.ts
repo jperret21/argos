@@ -181,5 +181,5 @@ export function neighboursInAperture(s: Star, radiusPx: number): Star[] {
   return STARS.filter((o) => o.id !== s.id && Math.hypot(o.x - s.x, o.y - s.y) <= radiusPx && o.v < s.v + 3);
 }
 
-/** Aperture radius used by the photometry, px (2.5 x FWHM, method 3.1). */
+/** Aperture radius used by the photometry, px (1.8 x FWHM, method 3.1). */
 export const APERTURE_PX = 13; // 31″ at 2.39″/px

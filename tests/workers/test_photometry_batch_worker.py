@@ -436,7 +436,7 @@ def test_batch_points_carry_airmass_when_site_known(tmp_path) -> None:
 
 def test_batch_aperture_sized_from_measured_fwhm(tmp_path) -> None:
     """P7: the series aperture comes from the first frame's measured FWHM
-    (σ=1.5 px Gaussians → FWHM ≈ 3.5 px → r_ap ≈ 8.8 px), not the 4 px floor,
+    (σ=1.5 px Gaussians → FWHM ≈ 3.3 px → r_ap ≈ 6 px), not the 4 px floor,
     and stays fixed for the whole run."""
     import json
 
@@ -448,7 +448,8 @@ def test_batch_aperture_sized_from_measured_fwhm(tmp_path) -> None:
     docs = [json.loads(line) for line in diag_file.read_text().splitlines()]
     (ap_event,) = [d for d in docs if d["kind"] == "event" and d["what"] == "aperture"]
     assert ap_event["fwhm"] is not None and 2.5 < ap_event["fwhm"] < 4.5
-    assert ap_event["r_ap"] > 6.0  # 2.5 × FWHM, not the 4 px floor
+    assert ap_event["r_ap"] == pytest.approx(1.8 * ap_event["fwhm"])  # S97
+    assert ap_event["r_ap"] > 5.0  # not the 4 px floor
     # Every frame reports the same frozen FWHM.
     frame_fwhms = {d.get("fwhm") for d in docs if d["kind"] == "frame"}
     assert frame_fwhms == {ap_event["fwhm"]}
@@ -1399,7 +1400,7 @@ def test_a_re_run_flags_the_points_of_a_frame_without_a_detection_s67(tmp_path) 
                 role=ROLE_COMPARISON, ra_deg=float(i), dec_deg=float(i), auid=auid, mags={"V": 11.0}
             )
         )
-    rng = np.random.default_rng(67)
+    rng = np.random.default_rng(75)  # the blank frame: SNR 1.6 at this aperture
     paths = []
     for i in range(12):
         target_peak = 0.0 if i == 5 else 3000.0 * (1.0 + 0.01 * rng.normal())

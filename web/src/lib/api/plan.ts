@@ -69,6 +69,9 @@ export interface PlanDerived {
   estimate_s: number;
   /** One pass, in plan order; 0 for a step that does not run. */
   per_step_s: number[];
+  /** Seconds per frame on top of the exposure, and where they come from (0.5.1). */
+  overhead_s: number;
+  overhead_source: 'run' | 'profile' | 'default';
   /** `start_at_utc` when in the future, else now. */
   start_utc: string | null;
   /** start + estimate, at most `stop_at_utc`. */
@@ -280,6 +283,8 @@ export function checkPlanDoc(m: unknown): PlanDoc | null {
       total_frames: numOr(d.total_frames, 0),
       estimate_s: numOr(d.estimate_s, 0),
       per_step_s: Array.isArray(d.per_step_s) ? d.per_step_s.map((v) => numOr(v, 0)) : [],
+      overhead_s: numOr(d.overhead_s, 3),
+      overhead_source: d.overhead_source === 'run' || d.overhead_source === 'profile' ? d.overhead_source : 'default',
       start_utc: strOrNull(d.start_utc),
       end_utc: strOrNull(d.end_utc),
       stop_at_utc: strOrNull(d.stop_at_utc),

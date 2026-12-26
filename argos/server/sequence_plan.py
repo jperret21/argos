@@ -374,6 +374,7 @@ def plan_issues(
     filters: list[str],
     filters_source: str,
     now: datetime,
+    overhead_s: float | None = None,
 ) -> list[dict[str, Any]]:
     """Every value the Qt editor would clamp or substitute, and what would refuse a run."""
     issues: list[dict[str, Any]] = []
@@ -536,11 +537,13 @@ def plan_issues(
                 "The scheduled start has passed: Start runs at once.",
             )
         )
-    issues += _stop_issues(plan, now)
+    issues += _stop_issues(plan, now, overhead_s)
     return issues
 
 
-def _stop_issues(plan: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
+def _stop_issues(
+    plan: dict[str, Any], now: datetime, overhead_s: float | None = None
+) -> list[dict[str, Any]]:
     """A prepared transit's stop time that has passed, or that the frames do not reach."""
     stop = planned_stop(plan["metadata"])
     if stop is None:
@@ -552,7 +555,7 @@ def _stop_issues(plan: dict[str, Any], now: datetime) -> list[dict[str, Any]]:
             "frames. Prepare the transit again for tonight's window."
         )
     else:
-        short_s = (stop - start).total_seconds() - estimated_duration_s(core_plan(plan))
+        short_s = (stop - start).total_seconds() - estimated_duration_s(core_plan(plan), overhead_s)
         if short_s < 60.0:
             return []
         code, text = "ends_before_stop", (
@@ -568,18 +571,22 @@ def _run_start(plan: dict[str, Any], now: datetime) -> datetime:
     return max(scheduled, now)
 
 
-def derived_values(plan: dict[str, Any], now: datetime) -> dict[str, Any]:
-    """Totals and estimate with the core's own functions (``sequencer.py:172-198``)."""
+def derived_values(
+    plan: dict[str, Any], now: datetime, frame_time: tuple[float | None, str] = (None, "default")
+) -> dict[str, Any]:
+    """Totals and estimate with the core's own functions (``sequencer.py:172-198``).
+    ``frame_time``: :meth:`argos.server.frame_time.FrameTime.overhead` (S96)."""
+    overhead_s, overhead_source = frame_time
     core = core_plan(plan)
     per_step = [
         (
-            estimated_duration_s(SequencePlan(steps=[step], repeat=1))
+            estimated_duration_s(SequencePlan(steps=[step], repeat=1), overhead_s)
             if step.enabled and step.count > 0
             else 0.0
         )
         for step in core.steps
     ]
-    estimate = estimated_duration_s(core)
+    estimate = estimated_duration_s(core, overhead_s)
     start = _run_start(plan, now)
     stop = planned_stop(plan["metadata"])
     if stop is not None and stop <= start:
@@ -593,6 +600,8 @@ def derived_values(plan: dict[str, Any], now: datetime) -> dict[str, Any]:
         "total_frames": total_frames(core),
         "estimate_s": estimate if math.isfinite(estimate) else None,
         "per_step_s": per_step,
+        "overhead_s": round(3.0 if overhead_s is None else overhead_s, 1),
+        "overhead_source": overhead_source,
         "start_utc": utc_iso(start),
         "end_utc": end,
         "stop_at_utc": utc_iso(stop) if stop is not None else None,
@@ -736,6 +745,7 @@ class PlanService:
             "limits_source": source,
             "filters": filters,
             "filters_source": filters_source,
+            "frame_time": self._hub.frame_time.overhead(),
             "observation": normalise_object(observation.get("object_name", "")),
             "run_active": self._run_active(),
             "now": self.clock(),
@@ -816,10 +826,11 @@ class PlanService:
             filters=ctx["filters"],
             filters_source=ctx["filters_source"],
             now=ctx["now"],
+            overhead_s=ctx["frame_time"][0],
         )
         record = {
             "plan": plan,
-            "derived": derived_values(plan, ctx["now"]),
+            "derived": derived_values(plan, ctx["now"], ctx["frame_time"]),
             "issues": issues,
             "ready": not any(i["level"] == "error" for i in issues),
             "locked": ctx["run_active"],
@@ -1033,6 +1044,7 @@ class PlanService:
 
     def list_presets(self) -> dict[str, Any]:
         directory = self.presets_directory()
+        frame_s = self._hub.frame_time.overhead()[0]
         rows: list[dict[str, Any]] = []
         try:
             entries = [p for p in directory.iterdir() if p.suffix.lower() == ".json"]
@@ -1060,7 +1072,7 @@ class PlanService:
                     object_name=plan["object_name"],
                     steps=len(plan["steps"]),
                     total_frames=total_frames(core),
-                    estimate_s=estimated_duration_s(core),
+                    estimate_s=estimated_duration_s(core, frame_s),
                 )
             except ApiError as exc:
                 row["error"] = exc.message
@@ -1083,13 +1095,14 @@ class PlanService:
             filters=ctx["filters"],
             filters_source=ctx["filters_source"],
             now=ctx["now"],
+            overhead_s=ctx["frame_time"][0],
         )
         return {
             "name": name,
             "path": str(path),
             "modified_utc": utc_iso(datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)),
             "plan": plan,
-            "derived": derived_values(plan, ctx["now"]),
+            "derived": derived_values(plan, ctx["now"], ctx["frame_time"]),
             "issues": issues,
             "ready": not any(i["level"] == "error" for i in issues),
         }

@@ -208,6 +208,8 @@ class _Run:
     frames_total: int
     #: S92: the run ends here, whatever frames are left (a prepared transit's coverage end).
     stop_at: datetime | None = None
+    #: S96: the telescope's time per frame on top of the exposure (None: 3 s).
+    overhead_s: float | None = None
     #: Stop: aborts the exposure in progress (it is also the camera's cancel).
     stop: threading.Event = field(default_factory=threading.Event)
     #: Pause gate: set = run, cleared = hold before the next exposure.
@@ -342,7 +344,8 @@ class SequenceService:
         step = run.plan.steps[run.step_index]
         if step.cadence_s is not None:
             return float(step.cadence_s)
-        return float(step.exposure_s) + float(step.interval_s) + FRAME_OVERHEAD_S
+        extra = FRAME_OVERHEAD_S if run.overhead_s is None else run.overhead_s
+        return float(step.exposure_s) + float(step.interval_s) + extra
 
     @staticmethod
     def _observed_cadence(run: _Run) -> float | None:
@@ -399,7 +402,7 @@ class SequenceService:
         plan = run.plan
         eta = run.eta_s
         if state == "waiting" and run.start_at is not None:
-            end = run.start_at + timedelta(seconds=estimated_duration_s(plan))
+            end = run.start_at + timedelta(seconds=estimated_duration_s(plan, run.overhead_s))
             if run.stop_at is not None:
                 end = min(end, run.stop_at)
         elif eta is not None and state in ("running", "autofocus", "pausing"):
@@ -675,6 +678,7 @@ class SequenceService:
             start_at=start_at,
             frames_total=total_frames(plan),
             stop_at=self._stop_time(plan, start_at),
+            overhead_s=hub.frame_time.overhead()[0],
         )
         run.gate.set()
         if start_at is None:
@@ -846,7 +850,7 @@ class SequenceService:
             )
             run.started_utc = utc_iso(now)
             run.segment_start = time.monotonic()
-            run.eta_s = self._eta(run, estimated_duration_s(run.plan))
+            run.eta_s = self._eta(run, estimated_duration_s(run.plan, run.overhead_s))
             self._publish(status=True)
         self.clock_check.refresh()  # read back at the first save
         hub.jog.stop_all_before("Sequence")  # a jog left running while waiting
@@ -1505,6 +1509,7 @@ class SequenceService:
                 software=SOFTWARE_ID,
                 started_utc=start.isoformat(),
                 profile_mismatch=self._hub.profile_conflict()[0],
+                telescope=self._hub.frame_time.telescope(),
             )
             self._write_observation(run)
         run.session_log.add(record)
@@ -1770,6 +1775,7 @@ class SequenceService:
         """``_on_seq_finished`` (acquisition_engine.py:889-904)."""
         hub = self._hub
         ended = utc_iso()
+        hub.frame_time.forget()  # S96: this run's frames are the newest
         # Wave 6b: the last sub's point belongs to the run (its wrap-up, its rules).
         wait_s = 2.0 if reason == "shutdown" else self.photometry_wait_s
         deadline = time.monotonic() + wait_s
@@ -2114,9 +2120,11 @@ class SequenceService:
         if run is not None:
             add("run", "block", f"A sequence is {state} ({run.plan.object_name or 'Unknown'}).")
             plan: SequencePlan | None = run.plan
+            overhead_s = run.overhead_s
         else:
             add("run", "ok", "No sequence is running.")
             plan = None
+            overhead_s = hub.frame_time.overhead()[0]
         # camera
         with hub._lock:
             cam_slot = hub._slots["camera"]
@@ -2159,7 +2167,7 @@ class SequenceService:
                     "plan",
                     "ok",
                     f"{n} frame{'' if n == 1 else 's'}, about "
-                    f"{_duration(estimated_duration_s(plan))}.",
+                    f"{_duration(estimated_duration_s(plan, overhead_s))}.",
                 )
         for issue in plan_notes:
             add(_issue_id(issue), "note", str(issue.get("message") or issue.get("code")), issue)
@@ -2196,7 +2204,7 @@ class SequenceService:
                     add("start_at", "ok", f"Starts at {_hhmm(when)}.")
             except ValueError as exc:
                 add("start_at", "block", f"start_at_utc: {exc}")
-        estimate = estimated_duration_s(plan) if plan is not None else 0.0
+        estimate = estimated_duration_s(plan, overhead_s) if plan is not None else 0.0
         end = start + timedelta(seconds=estimate)
         stop = self._stop_time(plan, start) if plan is not None else None
         if stop is not None:

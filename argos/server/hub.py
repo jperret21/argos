@@ -142,6 +142,7 @@ from argos.server.logbook import LOG_HISTORY, LogBook
 from argos.server.network import NetworkMonitor
 from argos.server.observation import ObservationService
 from argos.server.photometry import PhotometryService
+from argos.server.frame_time import FrameTime
 from argos.server.sequence import SequenceService
 from argos.server import keepawake
 from argos.server.attention import AttentionService
@@ -396,6 +397,7 @@ class Hub:
         #: The newest ``frame_metrics`` record (replayed to a client joining mid-run).
         self._last_frame_metrics: dict[str, Any] | None = None
         # -- wave 6a (Sequences: run, interlock, preflight) -----------------------
+        self.frame_time = FrameTime(self)  # S96
         self.sequence = SequenceService(self)
         # -- wave 6b (The night: keep-awake during a run, attention rules) --------
         # Only the CLI server takes a real OS sleep assertion (process-wide state).

@@ -293,6 +293,7 @@ def test_a_sequence_gives_the_qt_files_and_points(make_client, tmp_path):
         for row in log["frames"]:
             for key in ("ready_s", "download_s", "save_s"):
                 row.pop(key)
+    assert logs[0].pop("telescope") == "simulator"  # S96: the server's only
     assert json.dumps(logs[0]) == json.dumps(logs[1])
     assert (ours / "observation.json").read_bytes() == (theirs / "observation.json").read_bytes()
     assert json.loads((ours / "observation.json").read_text())["planet_name"] == "SYN b"

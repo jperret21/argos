@@ -122,8 +122,8 @@ Merline, W. J. & Howell, S. B. 1995, *Experimental Astronomy*, **6**, 163 —
 Howell, S. B. 2006, *Handbook of CCD Astronomy*, 2nd ed., Cambridge University
 Press.
 
-**Aperture size and growth curves.** Why a 2.5×FWHM radius is not the
-SNR-optimal choice, and what it buys instead.
+**Aperture size and growth curves.** Why a 1.8×FWHM radius is wider than
+the SNR-optimal choice, and what it buys instead.
 Howell, S. B. 1989, *PASP*, **101**, 616 —
 [doi:10.1086/132477](https://doi.org/10.1086/132477) ·
 Naylor, T. 1998, *MNRAS*, **296**, 339 —

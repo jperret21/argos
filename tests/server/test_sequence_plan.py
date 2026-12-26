@@ -101,6 +101,8 @@ def plan_client(make_client, tmp_path):
     assert answer.status_code == 200, answer.text
     hub = client.app.state.hub
     hub.plan.clock = lambda: NOW
+    # The core's 3 s, as the Qt editor counts; S96 is in test_frame_time.py.
+    hub.frame_time.overhead = lambda: (None, "default")
     client.hub = hub  # type: ignore[attr-defined]
     client.tmp = tmp_path  # type: ignore[attr-defined]
     return client

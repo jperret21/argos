@@ -1769,6 +1769,21 @@ def test_a_few_anchor_sub_without_its_own_solution_is_flagged_s95(phot_client, m
     assert hub.field._resolve_due_flag
 
 
+def test_a_slew_during_a_subs_solve_drops_its_solution_s95(phot_client, monkeypatch):
+    """S95: the field is invalidated while the sub is solved: the solution of the field
+    just left does not serve the next subs."""
+    _two_anchor_set(phot_client)
+    hub = phot_client.hub
+
+    def solve_sub(seq, raw):
+        hub.photometry.on_field_invalidated()
+        return GREEN_WCS
+
+    monkeypatch.setattr(hub.field, "solve_sub", solve_sub)
+    _measure_target(hub, 2, synthetic_raw(0, drift=False), 1)
+    assert hub.photometry._own is None
+
+
 def test_solve_sub_leaves_the_field_alone_s95(phot_client):
     """S95: the sub's solve is the measurement's: no new reference, no cadence."""
     hub = phot_client.hub
@@ -2176,7 +2191,7 @@ def test_a_live_target_below_snr_3_is_flagged_no_detection_s85(phot_client, tmp_
     hub = phot_client.hub
     run = tmp_path / "20260925T200000Z_SYN_Var"
     (run / "photometry").mkdir(parents=True)
-    raw = _add_star(synthetic_raw(0, drift=False), 60.0, 80.0, 16.9)
+    raw = _add_star(synthetic_raw(0, drift=False), 60.0, 80.0, 17.2)
     request = MeasureRequest(1, raw, GREEN_WCS, T0, 1, fwhm=2.4, run_root=run, origin="sequence")
     with phot_client.websocket_connect(f"/ws/events?token={TOKEN}") as ws:
         assert hub.photometry.measure(request) == 8
@@ -2215,7 +2230,7 @@ def test_live_no_detection_flags_and_floor_are_the_qt_engines_s85(
     folder.mkdir()
     paths = [
         write_frame(
-            folder / f"syn_{i:03d}.fit", synthetic_raw(i, target_scale=0.016 if i == 6 else 1.0), i
+            folder / f"syn_{i:03d}.fit", synthetic_raw(i, target_scale=0.010 if i == 6 else 1.0), i
         )
         for i in range(13)
     ]

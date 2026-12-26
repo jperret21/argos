@@ -14,6 +14,7 @@ from argos.core import config as config_module
 from argos.core.config import (
     _DEFAULTS,
     _migrate_alpaca_profiles,
+    _migrate_aperture_default,
     _migrate_camera_keys,
     _migrate_catalogue_display_limit,
     _migrate_diagnostics_opt_in,
@@ -133,6 +134,25 @@ def test_versioned_catalogue_display_choice_is_preserved():
     data = {"catalog": {"display_mag_limit": 12.0, "display_limit_version": 2}}
     _migrate_catalogue_display_limit(data, on_disk={"catalog": dict(data["catalog"])})
     assert data["catalog"]["display_mag_limit"] == 12.0
+
+
+def test_the_old_default_aperture_moves_once_to_the_new_one_s97():
+    old = {"aperture_fwhm_mult": 2.5}
+    data = {"photometry": dict(old)}
+    _migrate_aperture_default(data, on_disk={"photometry": old})
+    assert data["photometry"] == {"aperture_fwhm_mult": 1.8, "aperture_default_version": 2}
+    # Set back to 2.5 afterwards, and saved with the marker: kept.
+    kept = {"aperture_fwhm_mult": 2.5, "aperture_default_version": 2}
+    data = {"photometry": dict(kept)}
+    _migrate_aperture_default(data, on_disk={"photometry": kept})
+    assert data["photometry"] == kept
+
+
+def test_a_chosen_aperture_is_kept_s97():
+    old = {"aperture_fwhm_mult": 3.0}
+    data = {"photometry": dict(old)}
+    _migrate_aperture_default(data, on_disk={"photometry": old})
+    assert data["photometry"]["aperture_fwhm_mult"] == 3.0
 
 
 def test_observing_site_is_never_the_0_0_default():
