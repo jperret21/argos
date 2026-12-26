@@ -3884,7 +3884,8 @@ The record is the `calibrate` event on every change, sent once to a new client.
   tracking on are not. The server itself never moves the mount or starts tracking.
 - **Files**: `calibration/<night>_<model>_g<gain>/{biases,darks,flats}` beside the sessions
   folder, with `session.json` and `calibration.json` (state, evenness and slope of each kind).
-  A second set of the same kind the same night takes the next folder, `-2`.
+  A second set of the same kind the same night takes the next folder, `-2`;
+  so does a set when the folder has no `calibration.json` (frames put there by hand).
 - **Simulator**: `ARGOS_SIM_PANEL="brightness=20000,tilt=0.1,flicker=0.5"` lays a light panel on
   the lens (ADU/s at gain 80); off by default.
 

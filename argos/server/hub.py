@@ -3067,6 +3067,7 @@ class Hub:
             camera = self._camera
             if camera is None or self.focuser.handle is not focuser:
                 raise ApiError(409, "not_connected", "Autofocus needs camera and focuser connected")
+            self.calibrate.refuse_if_active()  # started while live view was stopping
             if self._job is not None or self._autofocus is not None:
                 raise ApiError(409, "busy", "Camera is still stopping — try again in a moment")
             self._af_runs += 1

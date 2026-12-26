@@ -750,6 +750,7 @@ class SequenceService:
                 raise ApiError(
                     409, "not_connected", "Connect the camera before running a sequence."
                 )
+            hub.calibrate.refuse_if_active()  # started while live view was stopping
             if hub._job is not None:
                 raise ApiError(409, "busy", "Camera is still stopping — try again in a moment")
             if hub._autofocus is not None:

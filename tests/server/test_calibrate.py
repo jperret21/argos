@@ -175,6 +175,10 @@ def test_the_folder_is_the_one_already_in_use(tmp_path):
     root = calibrate.calibration_folder(tmp_path, when, 80, ("flats",))
     assert root.name == "20261226_S30Pro_g080"
     (root / "darks").mkdir(parents=True)
+    # Frames put there by hand are never joined, nor their session.json rewritten.
+    by_hand = calibrate.calibration_folder(tmp_path, when, 80, ("flats",))
+    assert by_hand.name == "20261226_S30Pro_g080-2"
+    (root / "calibration.json").write_text("{}")
     assert calibrate.calibration_folder(tmp_path, when, 80, ("flats",)) == root
     (root / "session.json").write_text("not json")  # never overwritten
     again = calibrate.calibration_folder(tmp_path, when, 80, ("flats",))
@@ -480,6 +484,46 @@ def test_a_run_in_progress(bench):
     bench.post("/api/sequence/stop", headers=AUTH)
     after = wait_for(lambda: (r := _get(bench))["available"] and r)
     assert after["settings"]["source"] == "last_run" and after["settings"]["exposure_s"] == 0.3
+
+
+@pytest.mark.parametrize("route", ["/api/autofocus/start", "/api/sequence/start"])
+def test_a_set_started_while_live_view_stops_keeps_the_camera(bench, monkeypatch, route):
+    """The other command let go of the lock to stop live view: the set got in first."""
+    hub = _hub(bench)
+    step = {"frame_type": "Light", "filter_name": "IR", "exposure_s": 0.3, "gain": 80, "count": 1}
+    plan = {"schema": 2, "object_name": "Sim", "steps": [step]}
+    assert bench.put("/api/sequence/plan", json=plan, headers=AUTH).status_code == 200
+    assert bench.post("/api/camera/live", headers=AUTH).status_code == 200
+    real, seen = hub._stop_job, []
+
+    def stop_job(join_s):
+        real(join_s)
+        if not seen:
+            seen.append(hub.calibrate.start("darks"))
+
+    monkeypatch.setattr(hub, "_stop_job", stop_job)
+    answer = bench.post(route, headers=AUTH)
+    assert seen and answer.status_code == 409
+    assert answer.json()["error"]["owner"] == "calibrate"
+    assert hub._autofocus is None and not hub.sequence.active
+    assert _until(bench, "done", "failed")["state"] == "done"
+
+
+def test_a_set_that_cannot_start_gives_the_camera_back(bench, monkeypatch):
+    hub = _hub(bench)
+    real = hub.focuser.lock
+
+    def broken(owner):
+        if owner == "calibrate":
+            raise RuntimeError("no answer")
+        real(owner)
+
+    monkeypatch.setattr(hub.focuser, "lock", broken)
+    assert _refused(bench, "darks") == (500, "internal_error")
+    assert not hub.calibrate.active and hub.camera_owner() == "idle"
+    monkeypatch.setattr(hub.focuser, "lock", real)
+    _ok(bench, "darks")
+    assert _until(bench, "done", "failed")["state"] == "done"
 
 
 def test_everything_else_is_refused_meanwhile(bench):

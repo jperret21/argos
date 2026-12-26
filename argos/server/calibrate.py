@@ -241,14 +241,16 @@ def _open_log(root: Path) -> SessionLog | None:
 def calibration_folder(base: Path, when: datetime, gain: int, kinds: tuple[str, ...]) -> Path:
     """``<night>_<model>_g<gain>``, or the first of ``-2``, ``-3``… without any *kinds* yet.
 
-    Darks and flats of one night share a folder; two sets of flats never mix.
+    Darks and flats of one night share a folder; two sets of flats never mix. A folder that
+    ARGOS's own sets did not make (no ``calibration.json``) is never written to.
     """
     model = re.sub(r"[^A-Za-z0-9]", "", active.profile().name.replace("ZWO Seestar", ""))
     name = f"{_night(when)}_{model}_g{int(gain):03d}"
     n = 1
     while True:
         root = base / (name if n == 1 else f"{name}-{n}")
-        if not any((root / kind).exists() for kind in kinds) and _open_log(root) is not None:
+        ours = not root.exists() or (root / SETS_FILENAME).exists()
+        if ours and not any((root / k).exists() for k in kinds) and _open_log(root) is not None:
             return root
         n += 1
 
@@ -439,7 +441,14 @@ class CalibrateService:
         except BaseException:
             self._run = None
             raise
-        return self._launch(run)
+        try:
+            return self._launch(run)
+        except Exception as exc:
+            # Never leave a set registered without its thread: the camera would stay taken.
+            logger.exception("Calibration start failed")
+            text = f"The set could not start: {exc}"
+            self._finish(run, {"state": "failed", "problem": "device", "message": text})
+            raise ApiError(500, "internal_error", text) from exc
 
     def _launch(self, run: _Run) -> dict[str, Any]:
         hub = self._hub
