@@ -8,6 +8,7 @@ PyQt6 is installed (byte-identical CSVs).
 
 from __future__ import annotations
 
+import csv
 import json
 import math
 import shutil
@@ -754,3 +755,38 @@ def test_a_cancel_during_the_proper_motion_lookup_ends_the_run_s77(tmp_path):
         pytest.skip("GUARD: needs release/0.5.0's core (S77)")
     assert seen == [True]  # no cancel argument before
     assert result.frames_done == 0
+
+
+def test_a_star_on_a_repaired_pixel_is_flagged_and_nothing_else_changes_s86(rerun_client):
+    """The S30 Pro's data are multiples of 16; a repaired pixel is its neighbours' mean."""
+    target_x, target_y = map(float, WCS.world_to_pixel_deg(TARGET.ra_deg, TARGET.dec_deg))
+    y, x = 2 * int(round(target_y)), 2 * int(round(target_x))
+
+    def rows(name: str, repair: bool) -> dict[str, list[dict]]:
+        session = make_session(rerun_client.root, folder=name)
+        for path in (session / "lights").glob("XX_Test_ir_light_*.fit"):
+            with fits.open(path, mode="update") as hdul:
+                a = (hdul[0].data.astype(np.int64) // 16) * 16
+                if repair:
+                    around = a[y - 2, x] + a[y + 2, x] + a[y, x - 2] + a[y, x + 2]
+                    a[y, x] = around // 4 + (1 if around // 4 % 16 == 0 else 0)
+                    # the mean, off the 16 ADU grid as three in four are
+                    a[y - 2, x] += 4 * a[y, x] - around
+                hdul[0].data = a.astype(np.uint16)
+        job = run_job(
+            rerun_client,
+            rerun_client.post("/api/review/rerun", json={"session": str(session)}, headers=AUTH),
+        )
+        assert job["state"] == "done", job
+        return {
+            p.name: list(csv.DictReader(p.open()))
+            for p in Path(job["result"]["out_dir"]).glob("*_XX_Test_*.csv")
+        }
+
+    clean = rows("20260925T200453Z_XX_Test", repair=False)
+    hit = rows("20260925T210453Z_XX_Test", repair=True)
+    target = "target_XX_Test_ir_000-AAA-001.csv"
+    assert [r["suspect"] for r in clean[target]] == ["0"] * 4
+    assert [r["suspect"] for r in hit[target]] == ["1"] * 4
+    others = [r for name, table in hit.items() if name != target for r in table]
+    assert others and all(r["suspect"] == "0" for r in others)

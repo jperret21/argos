@@ -37,6 +37,7 @@ from argos.core.catalog.targets import ROLE_CHECK, ROLE_COMPARISON, ROLE_TARGET,
 from argos.core.config import observing_site
 from argos.core.imaging.fits_writer import filter_token
 from argos.core.imaging.green import green_plane, on_green_diagonal
+from argos.core.imaging.repaired import RepairedPixels
 from argos.core.photometry.airmass import airmass_at, bjd_tdb, julian_date
 from argos.core.photometry.lightcurve import (
     LcPoint,
@@ -355,6 +356,8 @@ class BatchRun:
         self._frames_rotation_unsolved = 0
         self._stars_off_centre = 0
         self._off_centre_logged = False
+        self._repaired = RepairedPixels()  # S86
+        self._points_repaired = 0
         self._frames_no_target_point = 0
         # S77: the set measured (with the proper motions looked up at the start), and
         # that set at the date of the frame being measured; S78: the (lat, lon) of a
@@ -483,6 +486,12 @@ class BatchRun:
                     " (their rows flagged suspect)",
                     self._stars_off_centre,
                 )
+            if self._points_repaired:
+                logger.warning(
+                    "%d point(s) flagged suspect: the star was centred on a pixel the telescope"
+                    " repaired, which hides part of its light (S86)",
+                    self._points_repaired,
+                )
             if self._frames_no_target_point:
                 logger.warning(
                     "Batch photometry: %d frame(s) have no target point: every comparison"
@@ -557,6 +566,7 @@ class BatchRun:
         # S70 (with S69, GUARD): the frame's own e-/ADU in every SNR of the frame — the
         # tracker's anchors, the lock checks and the measurement (the measurement's only).
         self._params = params if core is not None else self._req.params
+        self._repaired.add(arr)
         green = green_plane(arr)
         # S77 (GUARD: ``TargetSet.at_jd``): proper motions at the frame's date.
         at_jd = getattr(self._base_set, "at_jd", None)
@@ -650,8 +660,13 @@ class BatchRun:
                     note=res.diff.note or None,
                 )
         token = filter_token(filter_name)  # one curve per (star, filter): S49
+        # S86: flagged only; a comparison on a repaired pixel stays in the ensemble.
+        repaired = self._repaired.stars_on(wcs, self._tset.stars)
+        if repaired:
+            self._points_repaired += len(repaired)
+            diag.record("event", frame=frame_no, what="repaired_pixel", stars=sorted(repaired))
         points = self._emit_points(
-            results, jd, curves, flagged=not anchored, token=token, off_centre=excluded
+            results, jd, curves, flagged=not anchored, token=token, off_centre=excluded | repaired
         )
         self._judge_later(frame_no, fpath.name, results, points, excluded)
         return True
@@ -940,7 +955,8 @@ class BatchRun:
         (S67 may flag them)."""
         made: list[tuple[str, str, LcPoint]] = []
         for res in results:
-            # S69 (b): an off-centre comparison or check star's own row is suspect.
+            # S69 (b), S86: the row of a star off its aperture centre, or on a pixel the
+            # telescope repaired, is suspect.
             star_flagged = flagged or bool(off_centre and res.star.key() in off_centre)
             has_mag = res.diff is not None and res.diff.mag is not None
             has_ratio = res.relative is not None and res.relative.flux_ratio is not None

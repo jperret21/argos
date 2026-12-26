@@ -10,11 +10,31 @@ Fixes found on the first live day with an S30 Pro (2026-12-26) and by a first-ti
 - **RGGB or BGGR files** from another camera, opened or re-run in 0.5.0, were measured on
   (R+B)/2 instead of green. Measure them again. S30 Pro frames (GRBG) are not affected.
 
+- **Repaired pixels (S86).** Points of a star centred on a pixel the S30 Pro repaired are
+  about 0.1 mag too faint and were not flagged. A re-run flags them. On RR Lyr 2026-09-25,
+  8 of 1365 recorded measurements are concerned, one of them of RR Lyr itself.
+
+## S86: a star centred on a repaired pixel is flagged
+
+**What was wrong.** The S30 Pro replaces 8 464 pixels by the mean of their four same-colour
+neighbours. ARGOS did not know, and took the loss of light for the star's.
+**Evidence.** 8 frames of each of three nights (XX Cyg 2026-08-29 and 2026-09-07, RR Lyr
+2026-09-25): the same 8 464 pixels in all. RR Lyr, 84 stars followed over 195 frames:
+within 0.5 green px, median +96 mmag, 17 of 18 points faint; 0.5 to 1 px, no bias but a
+scatter of 40 mmag against 17; two shifted lists give -1 and +1 mmag. The detector finds
+4135 of the 4137 green ones by the seventh frame, none wrong.
+**What changed.** The star's own point is flagged `suspect` (live, sequence, re-run), and the
+flight recorder gets a `repaired_pixel` event. No magnitude changes, but `sigma_syst` is
+estimated without the flagged points, so a curve's `mag_err` can change slightly.
+**Not changed.** A comparison on a repaired pixel stays in the ensemble and can shift that
+frame's zero point: taking it out changes magnitudes, which is the owner's decision. Other
+cameras: only data in multiples of 16 are read.
+
 ## Fixed
 
 | Area | Before | Now |
 |---|---|---|
-| FITS | no focus, no mount mode | `FOCUSPOS`, `FOCTEMP`, `MNTMODE` |
+| FITS | no focus, no mount mode, no camera delay | `FOCUSPOS`, `FOCTEMP`, `MNTMODE`, `TREADY` |
 | `session.json` | the requested pause between subs was lost | `interval_s` and `cadence_s` on each frame |
 | Mount mode | read at connect only: EQ to alt-az in the Seestar app left the star tracker without rotation | read again every 30 s |
 | Saturation flag | the Qt app's copy of the limit, whatever the telescope | the observer's limit, else the telescope profile's |

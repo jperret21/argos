@@ -73,6 +73,7 @@ from argos.core.catalog.targets import (
 from argos.core.config import observing_site
 from argos.core.imaging.fits_writer import FILTER_ABBREV
 from argos.core.imaging.green import green_plane
+from argos.core.imaging.repaired import RepairedPixels
 from argos.core.imaging.metrics import detect_stars
 from argos.core.photometry.airmass import (
     airmass_at,
@@ -240,6 +241,13 @@ STATUS_TEXT = {
         " solution places them (the field moved, or clouds); re-solving."
     ),
 }
+
+
+#: S86, once per object.
+REPAIRED_TEXT = (
+    "A star is centred on a pixel the telescope repaired, which hides part of its light:"
+    " its points are flagged suspect while it stays there."
+)
 
 
 def anchor_frame(green, wcs, solved_raw: np.ndarray | None):
@@ -550,6 +558,8 @@ class PhotometryService:
         #: due (None: none since the solution); (b): the off-centre episode logged.
         self._rotation_attempted: float | None = None
         self._off_centre_logged = False
+        self._repaired = RepairedPixels()  # S86: the camera's, kept from one object to the next
+        self._repaired_logged = False
         #: S54: the consecutive solutions refused by the anchor check (their WCS).
         self._repoint_refused: list[Any] = []
         #: S48: the last lock check ({frame_seq, anchors, seen, needed, held}), or None.
@@ -1004,6 +1014,7 @@ class PhotometryService:
             self._diag_object = obj
             self._diag_root = run_root
             self._diag_frame = 0
+            self._repaired_logged = False
             if restart:
                 self._phot_fwhm = None  # new object → re-sample the series FWHM (P7)
         return self._diag
@@ -1289,6 +1300,7 @@ class PhotometryService:
             request.egain if request.egain is not None else self._hub.targets.egain(request.gain)
         )
         params = PhotometryParams.from_config(self._hub.config.get, egain=egain)
+        self._repaired.add(request.raw)
         green = green_plane(request.raw)
         jd = julian_date(request.epoch)
         selection = tset
@@ -1352,6 +1364,14 @@ class PhotometryService:
                     neighbours=list(tset.stars),
                 )
             excluded = core.off_centre(offsets) if core is not None else frozenset()
+            repaired = (  # S86
+                self._repaired.stars_on(tracked, tset.stars) if tracked is not None else frozenset()
+            )
+            if repaired:
+                diag.record("event", frame=frame_no, what="repaired_pixel", stars=sorted(repaired))
+                if not self._repaired_logged:
+                    self._repaired_logged = True  # once per object; the recorder has each
+                    self._hub.log("warning", REPAIRED_TEXT, source="photometry", topic="photometry")
             due: bool | None = None  # S48/S56/S69: a solve due now (True: in hand too)
             unverified = self._lock_unverified(params, tset, tracked, request, offsets)
             if self._lock_state is not None:
@@ -1466,7 +1486,8 @@ class PhotometryService:
                 if not (has_mag or has_ratio):
                     continue
                 # S69 (b): an off-centre comparison or check star's own point is suspect.
-                flagged = unverified or bool(excluded and res.star.key() in excluded)
+                # S86: so is that of any star centred on a pixel the telescope repaired.
+                flagged = unverified or res.star.key() in excluded or res.star.key() in repaired
                 point = self._emit_live_point(
                     tset,
                     res,

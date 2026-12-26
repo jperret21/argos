@@ -2148,3 +2148,18 @@ def test_live_no_detection_flags_and_floor_are_the_qt_engines_s85(
     assert [p.name for p in web_csvs] == [p.name for p in qt_csvs] and len(qt_csvs) == 7
     for ours, theirs in zip(web_csvs, qt_csvs):
         assert ours.read_bytes() == theirs.read_bytes(), ours.name
+
+
+def test_a_live_star_on_a_repaired_pixel_is_flagged_once_said_s86(phot_client, tmp_path):
+    """The point is kept and flagged; the log says why once."""
+    service = phot_client.app.state.hub.photometry
+    tset = target_set()
+    star = tset.by_role("target")[0]
+    service._repaired.add = lambda raw: None
+    service._repaired.stars_on = lambda wcs, stars: frozenset({star.key()})
+    run_server(phot_client, frames(tmp_path / "lights", n=3), tset)
+    curves = {c.role: c for c in service._curves.values()}
+    assert [p.suspect for p in curves["target"].points] == [True] * 3
+    assert not any(p.suspect for p in curves["comparison"].points)
+    said = [m for m in log_messages(phot_client) if "the telescope repaired" in m]
+    assert len(said) == 1

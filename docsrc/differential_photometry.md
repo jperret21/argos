@@ -405,6 +405,16 @@ clipping, while the sky level is its clipped mean. A star sitting in the annulus
 inflates that σ and makes the test fire less often — the threshold is more
 conservative than it looks.)
 
+**A repaired pixel under the star** (since 0.5.1, S86). The S30 Pro replaces 8 464 of its
+pixels (0.1 %, the same ones on three nights) by the mean of their four same-colour
+neighbours before it sends the frame. Under a star's core that mean is too low: on the
+RR Lyr night of 2026-09-25 stars centred within 0.5 green px of one read 0.10 mag too
+faint in the median (18 points, 17 of them faint; lists shifted at random give 0), and
+scatter twice as much out to 1 px. ARGOS finds these pixels in the frames themselves
+and marks *suspect* the point of any star whose aperture centre is within 1 green px of
+one. The first frame gives three quarters of the list, the seventh all of it. The light
+is lost: nothing is corrected.
+
 **The other reasons a point is *suspect*** (each in its section): a tracker lock
 that could not be verified (§2: S43, S56, S58), a comparison or check star off its
 aperture centre (§2: S69), a dominant comparison its ensemble contradicts (§4.1:
@@ -427,7 +437,7 @@ some of them act.
 | Leaves a **target** point out of the AAVSO export | yes | yes |
 
 An off-centre comparison (S69) leaves both ensembles for that frame. A
-comparison flagged only for a hot pixel still contributes to the magnitude
+comparison flagged only for a hot or repaired pixel still contributes to the magnitude
 ensemble, and a *suspect* target point is still measured, plotted (hollow in
 Review) and written to the CSV. The AAVSO export leaves every flagged target
 point out and says how many; a flagged check point never provides `KMAG`.
@@ -921,7 +931,7 @@ A run writes one CSV per star and filter in its `photometry/` folder;
 | `relative_flux_err` | — | its propagated error |
 | `relative_comps_used` | count | comparisons behind $\rho$ in this row |
 | `saturated` | bool | the §3.5 saturation flag |
-| `suspect` | bool | any reason of §3.5: a hot pixel, an unverified lock, a star off its aperture centre, a contradicted dominant comparison, a target without a detection |
+| `suspect` | bool | any reason of §3.5: a hot pixel, a repaired pixel under the star, an unverified lock, a star off its aperture centre, a contradicted dominant comparison, a target without a detection |
 
 ```{note}
 **The two ensemble counts are both here because they genuinely differ.** The
