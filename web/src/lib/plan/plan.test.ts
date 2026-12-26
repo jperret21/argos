@@ -267,6 +267,7 @@ describe('transit words', () => {
     expect(skippedText({ ...p, skipped_count: 117 })).toBe('117 earlier transits skipped (of the first 2: daylight 1, below 30° 1)');
     expect(skippedText({ ...p, skipped: [], skipped_count: 0 })).toBeNull();
     expect(planetFacts(p.planet)).toBe('P 2.21857567 d · duration 1.84 h · depth 2.4 % · epoch BJD_TDB');
+    expect(planetFacts({ ...p.planet, epoch_system: 'BJD', epoch_doubt_s: 69 })).toContain('epoch BJD, time scale not stated: may come 69 s later');
     const s = spansOf(p)!;
     expect(s.mid - s.coverageStart).toBe(6900);
   });

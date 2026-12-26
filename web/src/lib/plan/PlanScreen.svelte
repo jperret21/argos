@@ -155,7 +155,7 @@
       start: scheduled ? `${dayTime(Date.parse(d.start_utc!) / 1000, now)} UTC` : null,
       startTitle: scheduled ? timeTitle(d.start_utc) : '',
       end: d.end_utc && d.total_frames ? `${scheduled ? dayTime(Date.parse(d.end_utc) / 1000, now) : utcHm(d.end_utc)} UTC` : null,
-      endTitle: d.end_utc ? `${timeTitle(d.end_utc)} · a floor: filter moves and autofocus are not counted` : '',
+      endTitle: d.stop_at_utc && d.stop_at_utc === d.end_utc ? `${timeTitle(d.end_utc)} · the run stops here, whatever frames are left` : d.end_utc ? `${timeTitle(d.end_utc)} · a floor: filter moves and autofocus are not counted` : '',
     };
   });
 

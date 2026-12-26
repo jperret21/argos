@@ -2845,7 +2845,8 @@ PlanRecord = {"plan": Plan,
                           "estimate_s": number,      // sequencer.estimated_duration_s
                           "per_step_s": [number],    // one pass, 0 for a step that does not run
                           "start_utc": string,       // start_at_utc when in the future, else now
-                          "end_utc": string},        // start_utc + estimate_s
+                          "end_utc": string,         // start_utc + estimate_s, at most stop_at_utc
+                          "stop_at_utc": string|null},   // S92: metadata.stop_at_utc still ahead
               "issues": [Issue],
               "ready": bool,                         // no issue of level "error"
               "locked": bool, "locked_reason": string|null,   // a run is active (Q-P9)
@@ -2884,6 +2885,8 @@ Qt editor would clamp or substitute is an issue instead:
 | `interval_ignored` | warning | an interval on a step with a cadence: the cadence wins (P2) |
 | `no_object` | warning | empty object name (Qt readiness "Object name required"; frames say "Unknown") |
 | `start_in_past` | warning | `start_at_utc` already passed: Start runs at once |
+| `stop_in_past` | warning | `metadata.stop_at_utc` is not after the start: ignored, the run takes all its frames (S92) |
+| `ends_before_stop` | warning | the frames end 1 min or more before `metadata.stop_at_utc` (S92) |
 | `light_filters` | warning | the enabled Light steps use two filters or more (two names of one filter token count once): "Light steps use 2 filters (IR and LP): each star gets one light curve and one CSV per filter." (release S49, the Qt editor's words; `step` null, `field` `filter_name`) |
 
 Ranges: the connected camera's limits as Qt's `set_camera_limits`
@@ -3017,15 +3020,16 @@ config key `site.min_altitude_deg` (default 30°) unless the query gives one
 Exoplanet = {"planet_name", "host_name", "ra_hours", "dec_deg", "period_days",
              "epoch_bjd_tdb", "duration_hours": number|null, "depth_percent": number|null,
              "period_error_days": number|null, "epoch_error_days": number|null,
-             "epoch_system", "source", "retrieved_utc"}
+             "epoch_system", "source", "retrieved_utc",
+             "epoch_doubt_s": number|null}   // S92: 69 for "BJD" alone (scale not stated)
 ```
 
 `lookup` is `exoplanets.lookup_exoplanet` (the cache first, then at most two
 NASA Exoplanet Archive queries of 12 s each; a result is cached in
 `data_paths.exoplanet_cache`). Errors, with the core's text: an empty query
 `400 invalid_argument`; no such planet `404 not_found`; no network answer
-`502 lookup_failed`; a planet whose ephemeris cannot be used (no BJD_TDB
-epoch, missing or invalid column) `422 ephemeris_unusable`. `suggest` is
+`502 lookup_failed`; a planet whose ephemeris cannot be used (an epoch
+neither BJD_TDB nor plain "BJD", S92, missing or invalid column) `422 ephemeris_unusable`. `suggest` is
 `cached_exoplanet_suggestions`: offline, names from the cache only. The
 request runs off the event loop; a client that gives up simply ignores the
 answer (the lookup still fills the cache).
@@ -3073,12 +3077,13 @@ own errors (A42).
 
 `POST /api/transit/plan` predicts the same way, builds
 `make_transit_sequence` (`transit.py:71-122`: one Light step, the count to
-cover the window at the cadence, autofocus and dither off, the 13 metadata
-keys) and makes it the draft, its object the host star (the observation
+cover the window at the cadence, autofocus and dither off, the 14 metadata
+keys, `epoch_system` among them) and makes it the draft, its object the host star (the observation
 follows, as Qt's `load_plan`; the host becomes the catalogue target with
 programme `exoplanet` unless it already is, as Qt's Find did), its metadata
 kept for that object (S5), its `start_at_utc` the coverage start (Q-P2; Qt
-P7: Start ran at once), said in `notes`. `filter_name` defaults to the first
+P7: Start ran at once), said in `notes`. Its metadata also gets `stop_at_utc`, the
+coverage end: the run ends there, `completed`, whatever frames are left (S92). `filter_name` defaults to the first
 slot that passes light. An exposure ≤ 0 or a cadence shorter than the
 exposure is `400` with the core's text; a gain or exposure outside the
 camera range becomes the plan's issue, never clamped. `409 run_active`

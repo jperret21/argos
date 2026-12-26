@@ -107,6 +107,19 @@ scatter falls for 5 of the 6 stars and rises for one faint star (000-BJV-178). X
 **Limits.** Live photometry keeps the old rule: a sub may still be measured through the
 previous sub's solution. Re-run a session guided by 1 or 2 stars.
 
+## S92: transit plans accept "BJD" epochs and stop at the end of the window
+
+**What was wrong.** ARGOS refused any epoch not labelled BJD_TDB. In the NASA archive on
+2026-12-26, 925 of the 1762 transiting planets brighter than V 13 say "BJD" alone, WASP-33 b
+among them; 552 say BJD-TDB. And a transit run ended only on its frame count: 13 s planned
+and 20 s real turned 3.8 h into about 6 h.
+**What changed.** A "BJD" epoch is read as BJD_TDB, and the card and the plan say the transit
+may come 69 s later (if the epoch is in UTC). HJD, JD, BJD-UTC and unlabelled epochs are
+still refused. A prepared transit run stops at the end of its coverage, and its end action
+runs. The plan warns when the frames would end before it, or when the window has passed.
+**Not changed.** `observation.json` keeps the key `epoch_bjd_tdb`; `epoch_system`, new, says what
+the archive wrote. Simulator only: no transit has been run on the telescope.
+
 ## Fixed
 
 | Area | Before | Now |

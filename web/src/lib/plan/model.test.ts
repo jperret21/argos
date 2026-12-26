@@ -51,7 +51,7 @@ const plan = (steps: PlanStep[], over: Partial<SequencePlan> = {}): SequencePlan
 
 const doc = (steps: PlanStep[], issues: PlanIssue[] = []): PlanDoc => ({
   plan: plan(steps),
-  derived: { total_frames: 0, estimate_s: 0, per_step_s: [], start_utc: null, end_utc: null },
+  derived: { total_frames: 0, estimate_s: 0, per_step_s: [], start_utc: null, end_utc: null, stop_at_utc: null },
   issues,
   ready: !issues.some((i) => i.level === 'error'),
   locked: false,

@@ -71,8 +71,10 @@ export interface PlanDerived {
   per_step_s: number[];
   /** `start_at_utc` when in the future, else now. */
   start_utc: string | null;
-  /** start + estimate. */
+  /** start + estimate, at most `stop_at_utc`. */
   end_utc: string | null;
+  /** A prepared transit's end: the run stops there whatever frames are left. */
+  stop_at_utc: string | null;
 }
 
 /** One problem of the plan, on its field (A59). */
@@ -138,6 +140,8 @@ export interface ExoplanetTarget {
   period_error_days: number | null;
   epoch_error_days: number | null;
   epoch_system: string;
+  /** Seconds the transit may come later: the epoch's time scale is not stated. Null when it is. */
+  epoch_doubt_s: number | null;
   source: string;
   retrieved_utc: string | null;
 }
@@ -278,6 +282,7 @@ export function checkPlanDoc(m: unknown): PlanDoc | null {
       per_step_s: Array.isArray(d.per_step_s) ? d.per_step_s.map((v) => numOr(v, 0)) : [],
       start_utc: strOrNull(d.start_utc),
       end_utc: strOrNull(d.end_utc),
+      stop_at_utc: strOrNull(d.stop_at_utc),
     },
     issues,
     ready: typeof m.ready === 'boolean' ? m.ready : !issues.some((i) => i.level === 'error'),
@@ -327,6 +332,7 @@ export function checkExoplanet(m: unknown): ExoplanetTarget | null {
     period_error_days: numOrNull(m.period_error_days),
     epoch_error_days: numOrNull(m.epoch_error_days),
     epoch_system: typeof m.epoch_system === 'string' ? m.epoch_system : '',
+    epoch_doubt_s: numOrNull(m.epoch_doubt_s),
     source: typeof m.source === 'string' ? m.source : '',
     retrieved_utc: strOrNull(m.retrieved_utc),
   };

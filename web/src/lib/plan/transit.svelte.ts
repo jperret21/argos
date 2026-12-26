@@ -114,7 +114,8 @@ export function planetFacts(e: ExoplanetTarget): string {
   const parts = [`P ${fixed(e.period_days, 8)} d`];
   parts.push(e.duration_hours !== null ? `duration ${fixed(e.duration_hours, 2)} h` : 'no published duration');
   if (e.depth_percent !== null) parts.push(`depth ${fixed(e.depth_percent, e.depth_percent < 1 ? 2 : 1)} %`);
-  parts.push(`epoch ${e.epoch_system || 'unknown system'}`);
+  const doubt = e.epoch_doubt_s !== null ? `, time scale not stated: may come ${fixed(e.epoch_doubt_s, 0)} s later` : '';
+  parts.push(`epoch ${e.epoch_system || 'unknown system'}${doubt}`);
   return parts.join(' · ');
 }
 

@@ -41,6 +41,18 @@ class ExoplanetLookupError(RuntimeError):
     """The requested planet has no usable published transit ephemeris."""
 
 
+#: TDB - UTC since 2017: what a "BJD" epoch that is really BJD_UTC is wrong by.
+EPOCH_DOUBT_S = 69.0
+
+
+def epoch_scale(system: str) -> str | None:
+    """``"BJD_TDB"``, ``"BJD"`` (time scale not stated), or None: not usable as it is."""
+    name = system.strip().upper().replace("-", "_").replace(" ", "_")
+    if "BJD" in name and "TDB" in name:
+        return "BJD_TDB"
+    return "BJD" if name == "BJD" else None
+
+
 @dataclass(frozen=True)
 class ExoplanetTarget:
     """Published host-star coordinates and a transit ephemeris.
@@ -68,6 +80,11 @@ class ExoplanetTarget:
     @property
     def ra_hours(self) -> float:
         return self.ra_degrees / 15.0
+
+    @property
+    def epoch_doubt_s(self) -> float | None:
+        """How much later the transit may be when the epoch's time scale is not stated."""
+        return EPOCH_DOUBT_S if epoch_scale(self.epoch_system) == "BJD" else None
 
 
 @dataclass(frozen=True)
@@ -343,11 +360,11 @@ def _from_row(row: dict, query: str) -> ExoplanetTarget:
     if not (0 <= ra < 360 and -90 <= dec <= 90 and period > 0 and epoch > 2_000_000):
         raise ExoplanetLookupError("The catalogue returned an unusable transit ephemeris.")
     system = str(row.get("pl_tranmid_systemref") or "").strip()
-    normalized_system = system.upper().replace("-", "_").replace(" ", "_")
-    if "BJD" not in normalized_system or "TDB" not in normalized_system:
+    if epoch_scale(system) is None:
         raise ExoplanetLookupError(
-            "The published transit epoch is not explicitly BJD_TDB; Argos will not "
-            "silently convert it. Choose an ephemeris with a BJD_TDB reference."
+            f"The published transit epoch is in {system or 'an unstated time system'}, not "
+            "BJD_TDB; Argos will not silently convert it. Choose an ephemeris with a "
+            "BJD_TDB reference."
         )
     return ExoplanetTarget(
         planet_name=planet,
