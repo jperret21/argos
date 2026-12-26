@@ -770,7 +770,9 @@ class BatchRun:
         self._reference_index = self._file_index
         self._rotation_attempted = None
         self._tracker = self._build_tracker(green)
-        self._tracker.update(green)
+        # S91: this frame's own solution has its rotation; 1 or 2 anchors would spoil it.
+        steady = len(self._anchor_stars) >= _LOCK_VERIFY_MIN_ANCHORS
+        self._tracker.update(green, allow_rotation=steady)
         return TrackedWCS(self._reference, self._tracker)
 
     def _resolve_rotation(self, green, wcs, diag, frame_no: int, fname: str):
@@ -860,15 +862,20 @@ class BatchRun:
         counted are those centred within 1 px (``offsets``). Returns ``(wcs, verified,
         offsets)``, the offsets of the frame's final solution."""
         n = self._centred_anchors(offsets)
+        fresh = self._tracker is not None and self._fresh(wcs)
         if (
             self._tracker is None
             or not self._anchor_stars
             or n >= _LOCK_VERIFY_MIN_ANCHORS
-            or self._fresh(wcs)
+            or (fresh and self._reference_index == self._file_index)
         ):
             self._unverified_logged = False
             return wcs, True, offsets
-        solution = self._solve(green, fname)
+        # S91: 1 or 2 anchors follow a shift, not the field's rotation: the frame's own
+        # solution first, the previous frame's only when it does not solve.
+        kept = (self._reference, self._reference_index, self._tracker, self._anchor_stars)
+        before = offsets
+        solution = self._solve(green, fname, flags=not fresh)
         if solution is not None:
             tracked = self._adopt(solution, green)
             offsets = self._centring(green, tracked)
@@ -880,7 +887,12 @@ class BatchRun:
                 self._unverified_logged = False
                 diag.record("event", frame=frame_no, what="lock_verified_by_solve", anchors=n)
                 return tracked, True, offsets
-            wcs = tracked
+            if not fresh:
+                wcs = tracked
+        if fresh:  # verified on the previous frame's solution (S56 as amended)
+            self._reference, self._reference_index, self._tracker, self._anchor_stars = kept
+            self._unverified_logged = False
+            return wcs, True, before
         self._frames_unverified += 1
         if not self._unverified_logged:
             self._unverified_logged = True

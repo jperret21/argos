@@ -910,3 +910,28 @@ def test_the_export_says_how_far_the_error_can_be_trusted_s90(
     data = [ln.split(",") for ln in preview["head"].splitlines() if not ln.startswith("#")]
     assert data and all((row[3] == "na") == merr_na for row in data)
     assert [(w["code"], w["count"]) for w in preview["warnings"]] == [(c, 4) for c in warned]
+
+
+def test_one_anchor_does_not_leave_a_turning_field_behind_s91(tmp_path, monkeypatch):
+    """One anchor gives a shift, never a rotation: XX Cyg 2026-08-29 had apertures 7 px off
+    most of the field on every other frame, none flagged. Each such frame is solved."""
+    session, solutions = make_turning_session(tmp_path, n=5)
+    alone = TargetSet(object_name="XX Test")
+    for star in (TARGET, COMPS[0]):
+        alone.set_role(star)
+    corner = WCS.pixel_to_radec(5.0, 5.0)
+    off = []
+    real = rerun_module.measure_frame
+
+    def spy(green, wcs, *args, **kwargs):  # the tracker moves on: read it now
+        x, y = wcs.world_to_pixel_deg(corner[0] * 15.0, corner[1])
+        x0, y0 = solutions[green.tobytes()].world_to_pixel_deg(corner[0] * 15.0, corner[1])
+        off.append(math.hypot(x - x0, y - y0))
+        return real(green, wcs, *args, **kwargs)
+
+    monkeypatch.setattr(rerun_module, "measure_frame", spy)
+    paths = discover_light_frames(session, "XX Test").paths
+    request = _request(paths, tmp_path / "out", lambda g: solutions[g.tobytes()], alone)
+    result = BatchRun(request).run()
+    assert result.ok and len(off) == 5
+    assert max(off) < 0.5, off

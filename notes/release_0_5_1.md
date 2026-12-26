@@ -92,6 +92,21 @@ placeholder of 1.0 e-/ADU when the gain is not known. Forced on the same frames 
 0.228), it moves the magnitudes by up to 19 mmag (rms 3.7). A file that names no telescope ARGOS knows is
 measured as the selected one, as before.
 
+## S91: a re-run solves every frame guided by 1 or 2 stars
+
+**What was wrong.** One guide star shows that the field moved, not that it turned. A re-run
+solved every other such frame and carried the solution over to the next one. On an alt-az
+mount the apertures then left the stars, more so far from the guide star, and nothing said it.
+**What changed.** Each of these frames is solved (about 0.1 s here), and the 1 or 2 guide
+stars only correct its shift. If a solve fails, the previous frame's solution is used as before.
+**Effect.** Against each frame's own solution, XX Cyg 2026-08-29 050148Z (22 frames): the worst
+aperture error over the field goes from 12.7 to 0.3 green px; over the measured stars, near
+the centre, from 0.8 to 0.3. XX Cyg itself moves by 21 mmag rms, 79 at most. Point-to-point
+scatter falls for 5 of the 6 stars and rises for one faint star (000-BJV-178). XX Cyg
+2026-09-07 040723Z (3 to 5 guide stars): nothing changes.
+**Limits.** Live photometry keeps the old rule: a sub may still be measured through the
+previous sub's solution. Re-run a session guided by 1 or 2 stars.
+
 ## Fixed
 
 | Area | Before | Now |
