@@ -793,8 +793,9 @@ def test_a_star_on_a_repaired_pixel_is_flagged_and_nothing_else_changes_s86(reru
 
 
 def test_a_comparison_on_a_repaired_pixel_leaves_that_zero_point_s88(rerun_client, monkeypatch):
-    """Both comparisons kept: 2 used. One on a repaired pixel, one left: fewer than the
-    minimum of 2, so it stays in and the frame's points are all suspect."""
+    """One of the comparisons is on a repaired pixel: left out while enough remain; else it
+    stays in and the frame's points are all suspect. Counted on the relative flux, which
+    clips no star."""
     from argos.core.imaging.repaired import RepairedPixels
 
     session = make_session(rerun_client.root)
@@ -815,10 +816,10 @@ def test_a_comparison_on_a_repaired_pixel_leaves_that_zero_point_s88(rerun_clien
         return list(csv.DictReader(next(out.glob("target_*.csv")).open()))
 
     left_out = target_rows(len(comps) - 1)
-    assert {r["comps_used"] for r in left_out} == {str(len(comps) - 1)}
+    assert {r["relative_comps_used"] for r in left_out} == {str(len(comps) - 1)}
     assert {r["suspect"] for r in left_out} == {"0"}
     kept = target_rows(len(comps))
-    assert {r["comps_used"] for r in kept} == {str(len(comps))}
+    assert {r["relative_comps_used"] for r in kept} == {str(len(comps))}
     assert {r["suspect"] for r in kept} == {"1"}
 
 
