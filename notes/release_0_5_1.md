@@ -17,6 +17,8 @@ Fixes found on the first live day with an S30 Pro (2026-12-26) and by a first-ti
 - **Proper motions (S89).** A re-run made while Gaia was down measured fast stars at their
   old position. `pm_source` is absent from the star in the re-run's `targets.json`.
 
+- **Live curves guided by 1 or 2 stars (S95).** Their apertures could be several pixels off
+  the stars, unflagged. Re-run those sessions.
 - **Several telescopes (S90).** A re-run made with another telescope selected than the one
   that took the frames has wrong errors and slightly wrong magnitudes. Run it again.
 
@@ -105,8 +107,7 @@ aperture error over the field goes from 12.7 to 0.3 green px; over the measured 
 the centre, from 0.8 to 0.3. XX Cyg itself moves by 21 mmag rms, 79 at most. Point-to-point
 scatter falls for 5 of the 6 stars and rises for one faint star (000-BJV-178). XX Cyg
 2026-09-07 040723Z (3 to 5 guide stars): nothing changes.
-**Limits.** Live photometry keeps the old rule: a sub may still be measured through the
-previous sub's solution. Re-run a session guided by 1 or 2 stars.
+**Limits.** Live photometry follows the same rule since S95.
 
 ## S92: transit plans accept "BJD" epochs and stop at the end of the window
 
@@ -171,3 +172,19 @@ the observer. `clock.check_online` in Settings turns it off.
 - A FITS file stored bottom-up (`ROWORDER`) has its Bayer rows swapped; ARGOS does not read
   that keyword.
 - Whether the Seestar reports a new mount mode without a reconnection is not checked live.
+
+## S95: a live run solves every sub guided by 1 or 2 stars
+
+**What was wrong.** The live curves had the fault that S91 removed from a re-run: with 1 or 2
+guide stars, a sub was measured through the previous sub's solution, which does not have the
+field's rotation since then. The points were not flagged.
+**What changed.** Such a sub is solved before it is measured. If it does not solve, or if three
+subs are already waiting, it is measured through the previous solution and its points are flagged
+suspect. Separately, the tracker's search radius no longer shrinks with the aperture: it stays at
+15 green px or more. With the default settings it is the same as before.
+**Effect.** Two recorded runs were replayed through the live code, with the best case for the old
+rule (every sub's solve ready before the next sub). Worst aperture error against each sub's own
+solution, over the measured stars: 5.4 to 0.3 green px (XX Cyg 2026-08-29 050148Z, 22 subs) and
+5.9 to 0.2 (XX Cyg 2026-09-07 040723Z, 24 subs). A solve takes about 0.1 s on the test computer.
+**Limits.** Replayed, not yet seen on the telescope. Curves recorded live before this fix keep
+their error: re-run those sessions.

@@ -90,6 +90,7 @@ from argos.core.photometry.tracking import (
     off_centre,
     rotation_resolve_due,
     select_tracking_anchors,
+    tracker_search_r,
 )
 from argos.core.photometry.uncertainty import apply_systematic_floor, estimate_systematic_floor
 from argos.core.session.device_session import DeviceSession
@@ -2173,7 +2174,7 @@ class AcquisitionEngine(QObject):
         tracker = ApertureTracker(
             [(float(x), float(y)) for x, y in xy],
             frame_center=(w / 2.0, h / 2.0),
-            search_r=max(8.0, 2.0 * params.aperture_px(None)),
+            search_r=tracker_search_r(params),
         )
         return tracker, list(anchors)
 

@@ -123,7 +123,7 @@ the core's tracker and its callers (`argos/core/session/acquisition_engine.py`,
 |---|---|---|
 | No anchor seen (S35) | no star of the set at SNR ≥ 5 where the solution places it | live: no point for that frame |
 | Lock lost (S48, S43) | fewer than $\lceil n/2 \rceil$ of the $n$ anchors seen at SNR ≥ 5 after the tracker's update | live: no point, a solve due at once; re-run: the frame re-solved, else its points flagged *suspect* |
-| Few anchors (S56, S58) | fewer than 3 anchors centred within 1 px | verified only through a solution of this frame or the previous one, with the tracker moved less than 10 green px since it; else re-solved, else *suspect*. A re-run solves every such frame, since 1 or 2 anchors do not give the field's rotation, and uses the previous solution only when one fails (S91) |
+| Few anchors (S56, S58) | fewer than 3 anchors centred within 1 px | verified only through a solution of this frame or the previous one, with the tracker moved less than 10 green px since it; else re-solved, else *suspect*. A re-run solves every such frame, since 1 or 2 anchors do not give the field's rotation, and uses the previous solution only when one fails (S91). A live run does the same, but flags the sub *suspect* when its own solve fails (S95) |
 | Rotation (S69 a) | the tracked rotation since the solution exceeds 2° | a solve is due; retried only after 2° more |
 | Off-centre (S69 b) | a comparison or check star seen at SNR ≥ 5 whose centroid is more than 1 green px from its aperture centre | left out of that frame's ensemble; its own row *suspect* |
 | Plate scale (S50, S55) | a new solution more than 1 % from the session's scale | refused; three solutions agreeing within 0.3 % move the reference |
