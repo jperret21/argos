@@ -81,7 +81,7 @@ wheels = [
 
 [[package]]
 name = "argos"
-version = "0.5.0"
+version = "0.5.1.dev1"
 source = { virtual = "." }
 dependencies = [
     { name = "alpyca" },
