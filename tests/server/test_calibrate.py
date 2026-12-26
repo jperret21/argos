@@ -257,8 +257,37 @@ def test_a_tablet_that_leans_is_uneven(bench):
     assert note["flats"]["problem"] == "uneven"
 
 
+def test_flats_and_darks_are_refused_on_the_wrong_telescope_profile(bench):
+    hub = _hub(bench)
+    said = "the camera is 'Seestar S50 Pro', the profile is ZWO Seestar S30 Pro"
+    hub._camera.profile_conflicts = lambda: (said,)
+    for kind in ("flats", "darks"):
+        assert _refused(bench, kind) == (409, "profile_mismatch")
+    assert _get(bench)["available"] is False and said in _get(bench)["reason"]
+    hub.accept_profile()
+    assert _get(bench)["available"] is True
+    _ok(bench, "darks")
+    ended = _until(bench, "done", "failed")
+    session = json.loads((Path(ended["folder"]) / "session.json").read_text())
+    assert session["profile_mismatch"] == said
+
+
+def test_a_plain_slope_too_steep_is_uneven(bench):
+    """A plane leaves nothing to the curved part, yet half of it would stay in the flats."""
+    _panel(bench).tilt = 0.05
+    _ok(bench, "flats")
+    _until(bench, "waiting")
+    _panel(bench).turns = 1
+    _ok(bench, "continue")
+    ended = _until(bench, "done", "failed")
+    note = json.loads((Path(ended["folder"]) / "calibration.json").read_text())["flats"]
+    assert note["evenness_pct"] < 2.0 < note["slope_pct"] / 2
+    assert (ended["state"], ended["problem"]) == ("failed", "uneven")
+    assert ended["result"]["evenness_pct"] > 2.0  # what the panel shows
+
+
 def test_a_small_slope_is_accepted_and_said(bench):
-    _panel(bench).tilt = 0.03
+    _panel(bench).tilt = 0.006
     _ok(bench, "flats")
     _until(bench, "waiting")
     _panel(bench).turns = 1

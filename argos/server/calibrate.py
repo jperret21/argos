@@ -232,6 +232,7 @@ def _open_log(root: Path) -> SessionLog | None:
             started_utc=str(data["started_utc"]),
             observer=str(data.get("observer") or ""),
             frames=[FrameRecord(**f) for f in data["frames"]],
+            profile_mismatch=str(data.get("profile_mismatch") or ""),
         )
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -320,6 +321,14 @@ class CalibrateService:
                 "busy",
                 "Autofocus is running — it owns the camera. Wait for it to finish.",
                 details={"owner": "autofocus"},
+            )
+        conflict, accepted = hub.profile_conflict()
+        if conflict and not accepted:  # the limits and the folder name come from the profile
+            return ApiError(
+                409,
+                "profile_mismatch",
+                f"The camera does not match the telescope profile: {conflict}. Disconnect and "
+                "choose the right telescope in Connection.",
             )
         return None
 
@@ -717,7 +726,7 @@ class CalibrateService:
             "slope_pct": round(even.slope_pct, 2),
         }
         message = None
-        self._log("info", f"Flats: the two positions agree within {even.evenness_pct:.1f} %.")
+        self._log("info", f"Flats: the two positions agree within {even.disagreement_pct:.1f} %.")
         if even.slope_pct > flats.SLOPE_PCT:
             message = (
                 f"The tablet's light also has a slope of {even.slope_pct:.1f} % from edge to "
@@ -731,7 +740,7 @@ class CalibrateService:
             "result": {
                 "ok": even.ok,
                 "frames": len(levels),
-                "evenness_pct": round(even.evenness_pct, 1),
+                "evenness_pct": round(even.disagreement_pct, 1),
                 "level_adu": round(float(np.mean(levels))),
             },
         }
@@ -918,6 +927,7 @@ class CalibrateService:
             root = calibration_folder(self._base(), when, gain, kinds)
             log = _open_log(root)
             assert log is not None  # calibration_folder checked it
+            log.profile_mismatch = self._hub.profile_conflict()[0] or log.profile_mismatch
             run.roots[gain], run.logs[root] = root, log
             self._set(folder=str(root))
         return run.roots[gain]

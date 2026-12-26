@@ -3870,11 +3870,13 @@ The record is the `calibrate` event on every change, sent once to a new client.
   that differ by more than 1 % is not saved and is taken again once; then `adjust`.
 - **`focus_moved`** (`adjust`): the focuser did not reach the run's step. Continue tries again,
   then goes on with the focus as it is.
-- **`evenness_pct`**: over 95 % of the field, the two positions agree within this, once a plane
-  is taken out; above 2 % the set ends `failed`, `uneven`. The plane itself is not judged: past
-  2 % from edge to edge it is told in `message` and the log.
+- **`evenness_pct`**: how far the two positions disagree, the worse of two numbers: what is left
+  over 95 % of the field once a plane is taken out, and the plane from the middle to an edge.
+  Above 2 % the set ends `failed`, `uneven`. A plane past 2 % from edge to edge is also told in
+  `message` and the log. A tablet that was not turned cannot be told from an even one.
 - **Refusals** (`409`): `not_connected` (camera), `run_active`, `busy` (autofocus, or a set
-  already runs), `arm_closed` (flats: a Seestar `AtHome`, or a parked mount), `wheel` (flats: no
+  already runs), `profile_mismatch` (the camera contradicts the telescope profile and the
+  observer did not accept it), `arm_closed` (flats: a Seestar `AtHome`, or a parked mount), `wheel` (flats: no
   wheel connected, or not the run's slot), `device` (no room on the disk); Continue:
   `not_waiting`.
 - While a set runs or waits, camera, wheel, focuser and mount commands, an autofocus and a

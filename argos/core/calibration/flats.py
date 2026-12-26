@@ -254,14 +254,21 @@ class Evenness:
     and nothing of the plane, given apart as ``slope_pct``: the difference of brightness from
     edge to edge along the steepest direction, which only the panel or the way it lies can
     cause. Half of that slope stays in the mean of the two positions.
+
+    ``disagreement_pct`` is the worse of the two, the slope counted from the middle of the
+    field to an edge, as the curved part is. It is what the observer is told and judged on.
     """
 
     evenness_pct: float
     slope_pct: float
 
     @property
+    def disagreement_pct(self) -> float:
+        return max(self.evenness_pct, self.slope_pct / 2.0)
+
+    @property
     def ok(self) -> bool:
-        return self.evenness_pct <= EVENNESS_PCT
+        return self.disagreement_pct <= EVENNESS_PCT
 
 
 def compare_positions(

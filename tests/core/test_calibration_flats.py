@@ -146,7 +146,9 @@ def test_evenness_ignores_the_telescope_and_takes_the_plane_apart():
     sloped = flats.compare_positions(
         _position(1 + 0.02 * x, range(4)), _position(1 + 0.02 * y, range(10, 14))
     )
-    assert sloped.ok and sloped.evenness_pct < 0.5
+    # Half of it would stay in the flats: refused.
+    assert not sloped.ok and sloped.evenness_pct < 0.5
+    assert sloped.disagreement_pct == pytest.approx(sloped.slope_pct / 2)
     assert sloped.slope_pct == pytest.approx(100 * 0.04 * 2**0.5, rel=0.1)
     # A curved one is not a plane: 0.04 (x² - y²), 95 % of the field within about 3.4 %.
     curved = flats.compare_positions(
