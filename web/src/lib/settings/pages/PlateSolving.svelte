@@ -4,12 +4,14 @@
   -D / -d flags it passes) is re-read after every change of the three ASTAP
   keys, from any client. The database set and a database folder are passed
   together (-D and -d, S24). The automatic-solving keys sit under Advanced
-  (Q-C4).
+  (Q-C4). With no star database, [Download star database] starts the server's
+  `star_database` job (D05, 102 MB), only on a press; its progress survives a reload.
 -->
 <script lang="ts">
   import type { AstapState } from '../../api/types';
   import { useApp } from '../../app/state.svelte';
   import Control from '../../components/Control.svelte';
+  import JobProgress from '../../components/JobProgress.svelte';
   import StatusBadge from '../../components/StatusBadge.svelte';
   import SettingsBlock from '../SettingsBlock.svelte';
 
@@ -63,6 +65,44 @@
   });
 
   const found = $derived(!!astap?.astap);
+
+  // -- The star database download ----------------------------------------------
+  const job = $derived(app.jobs.latest('star_database'));
+  const downloading = $derived(job?.state === 'queued' || job?.state === 'running');
+  let starting = $state(false);
+  let downloadError: string | null = $state(null);
+
+  // Also for a download started before a reload, or in another window.
+  $effect(() => {
+    if (job?.state !== 'done') return;
+    void refresh();
+    app.refreshAstap();
+  });
+
+  async function download(): Promise<void> {
+    if (starting || downloading) return;
+    starting = true;
+    downloadError = null;
+    try {
+      const answer = await app.client.startStarDatabase();
+      app.jobs.ingest(answer.job);
+      starting = false;
+      const final = await app.waitJob(answer.job_id);
+      if (final.state !== 'done') return;
+      // A folder or set that names a missing database would hide the one just installed.
+      const stale = {
+        ...(app.configValues?.['astrometry.database_path'] ? { 'astrometry.database_path': '' } : {}),
+        ...(![undefined, '', 'D05'].includes(app.configValues?.['astrometry.database'] as string | undefined)
+          ? { 'astrometry.database': '' }
+          : {}),
+      };
+      if (Object.keys(stale).length) await app.patchConfig(stale);
+    } catch (err) {
+      downloadError = err instanceof Error ? err.message : String(err);
+    } finally {
+      starting = false;
+    }
+  }
 </script>
 
 <div class="page">
@@ -105,6 +145,35 @@
         {#if astap.database_ignored}
           <p class="line note">The database set {astap.database} is not passed to ASTAP.</p>
         {/if}
+        {#if job && (downloading || job.state === 'failed' || !astap.database_found)}
+          <div class="download">
+            <JobProgress
+              {job}
+              title="Star database"
+              now={app.clock}
+              oncancel={(id) => void app.jobs.cancel(id)}
+              ondismiss={(id) => app.jobs.dismiss(id)}
+              onretry={() => void download()}
+            />
+          </div>
+        {/if}
+        {#if !astap.database_found && !downloading && job?.state !== 'failed'}
+          <div class="download offer">
+            <Control
+              icon="save"
+              label="Download star database"
+              showLabel
+              size="s"
+              tooltip="top"
+              tooltipText="ASTAP's D05 set, about 100 MB, from the ASTAP project on SourceForge"
+              busy={starting}
+              disabledReason={app.linkOpen ? null : 'the ARGOS server is not reachable'}
+              onclick={() => void download()}
+            />
+            <span class="muted">D05, about 100 MB. Needs the internet: the Seestar's own Wi-Fi has none.</span>
+          </div>
+        {/if}
+        {#if downloadError}<p class="line bad" role="alert">{downloadError}</p>{/if}
       {:else}
         <p class="line muted">Detecting ASTAP…</p>
       {/if}
@@ -163,6 +232,15 @@
   .muted,
   .note {
     color: var(--text-muted);
+  }
+  .download {
+    margin-top: var(--space-2);
+    font-size: var(--text-s);
+  }
+  .offer {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
   }
   .bad {
     color: var(--fg);

@@ -47,8 +47,8 @@ logger = logging.getLogger(__name__)
 #: What the observer reads when ASTAP runs but has no star database: its own words
 #: ("Error reading star database.") do not say what to do.
 NO_STAR_DATABASE = (
-    "ASTAP has no star database: download one (D05 suits the Seestar S30 Pro) from the "
-    "ASTAP site, then set its folder in Settings › Plate solving"
+    "ASTAP has no star database: download it in Settings › Plate solving "
+    "(or set its folder there)"
 )
 
 #: Poll period of a running ASTAP process (cancel latency).

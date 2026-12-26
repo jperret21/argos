@@ -1140,7 +1140,7 @@ export class ArgosApp {
   /** What ASTAP would run (A81): a set path, or one found on PATH (the Setup line, Q-G11). */
   astap: AstapState | null = $state.raw(null);
 
-  private refreshAstap(): void {
+  refreshAstap(): void {
     void this.client
       .astap()
       .then((a) => (this.astap = a))

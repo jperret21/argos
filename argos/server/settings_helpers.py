@@ -69,7 +69,9 @@ def astap_state(path: str, database_path: str, database: str) -> dict[str, Any]:
     elif database_dir:
         message = f"ASTAP detected: {astap} · Star database: {database_dir}"
     else:
-        message = f"ASTAP detected: {astap} · No star database: download one from the ASTAP site"
+        message = (
+            f"ASTAP detected: {astap} · No star database: a field cannot be solved without one"
+        )
     if configured and not configured_found:
         message += f" · {configured} is not a file: auto-detected instead"
     # Since S24 the solve passes the chosen set with any folder, so a set is

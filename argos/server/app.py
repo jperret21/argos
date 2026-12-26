@@ -916,6 +916,11 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         return hub.astap_state(path, database_path, database)
 
+    @api.post("/astrometry/star-database", status_code=202)
+    def star_database() -> dict[str, Any]:
+        job = hub.start_star_database()
+        return {"job_id": job["id"], "job": job}
+
     @api.post("/site/search", status_code=202)
     def site_search(body: SiteSearchBody) -> dict[str, Any]:
         job = hub.start_site_search(body.query)

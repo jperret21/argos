@@ -92,7 +92,7 @@ from argos.core.photometry.params import frame_egain
 from argos.server import API_VERSION
 from argos.server import profiles as profile_records
 from argos.server import runtime
-from argos.server import settings_helpers, support
+from argos.server import settings_helpers, star_database, support
 from argos.server.autofocus import (
     MAX_DEFAULT_EXPOSURE_S,
     AutofocusParams,
@@ -319,6 +319,9 @@ class Hub:
         self.discovery_layers: DiscoveryLayers = DEFAULT_LAYERS
         #: The place search's HTTP getter (tests replace it; row A82).
         self.place_http_get: settings_helpers.HttpGet = settings_helpers.requests_get
+        #: The star database download and where it goes (tests replace both).
+        self.star_database_fetch: star_database.Fetch = star_database.requests_fetch
+        self.star_database_dir: Path = star_database.DESTINATION
         #: Folders the file listing and the support bundle may touch (row A11).
         self.fs_roots = AllowedRoots(
             self.config.get, extra=lambda: (self.config.directory, self._settings.log_dir)
@@ -1583,6 +1586,28 @@ class Hub:
             return {"query": text, "places": places}
 
         return self.jobs.start("site_search", body, total=None, stage="search")
+
+    def start_star_database(self) -> dict[str, Any]:
+        """``POST /api/astrometry/star-database``: a cancellable ``star_database`` job."""
+        fetch, destination = self.star_database_fetch, self.star_database_dir
+
+        def body(ctx: JobContext) -> dict[str, Any]:
+            try:
+                result = star_database.install(ctx, fetch, destination)
+            except ApiError as exc:
+                self.log("error", f"Star database: {exc.message}", source="server", topic="config")
+                raise
+            self.log(
+                "info",
+                f"Star database {result['database']} installed in {result['directory']}.",
+                source="server",
+                topic="config",
+            )
+            return result
+
+        return self.jobs.start(
+            "star_database", body, total=star_database.TOTAL_MB, stage="download"
+        )
 
     def _bundle_target(self, destination: str, overwrite: bool) -> Path:
         real, _root = self.fs_roots.resolve(destination, what="destination")

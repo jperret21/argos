@@ -638,6 +638,7 @@ unless stated, and never blocks the event loop.
 | GET | `/api/fs/list?path=&kind=&ext=&counts=&hidden=` | — | Listing | A11 |
 | GET | `/api/sessions?offset=&limit=` | — | SessionPage | A67 (list only) |
 | GET | `/api/astrometry/astap?path=&database_path=&database=` | — | AstapState | A81 |
+| POST | `/api/astrometry/star-database` | — | `202 {"job_id", "job"}` (job `star_database`) | first run |
 | POST | `/api/site/search` | `{"query": string}` | `202 {"job_id", "job"}` (job `site_search`) | A82 |
 | GET | `/api/caches` | — | `{"caches": [Cache, …]}` | A83 |
 | DELETE | `/api/caches/{kind}` | — | `{"cache": Cache, "removed": int}` | A83 |
@@ -889,6 +890,27 @@ Port of `ConfigurationPage._refresh_astap_status`
 `astrometry_session.py` calls it: the set as `-D` and the folder as `-d`,
 together (S24). It only looks at the filesystem (no ASTAP
 run), so the form can call it on every committed change.
+
+### Star database download
+
+`POST /api/astrometry/star-database` (no body) starts a cancellable job of
+kind `star_database`; one at a time (`409 busy`). It downloads ASTAP's D05 set
+(102 MB) from the ASTAP project on SourceForge, only when the observer asks,
+and installs its 1476 files in `~/.local/share/astap`, a folder ASTAP
+detection already searches. The ASTAP program itself is not installed.
+
+| `stage` | done / total | |
+|---|---|---|
+| `download` | MB / 102 | `message` "Downloading D05 (MB)". |
+| `install` | total / total | Extracting; the files are moved in place only once complete. |
+
+Result `{"database": "D05", "directory": path, "files": 1476}`. The archive's
+size and SHA-256 are pinned in the server. Failures end the job `failed` with
+`download_failed` (no network), `bad_download` (not the expected file),
+`disk_full` (under 300 MB free) or `write_failed`; like a cancel, they install
+nothing. The configuration is not changed: a client whose
+`astrometry.database_path` or `astrometry.database` names a missing set PATCHes
+it after `done`.
 
 ### Place search (A82)
 
