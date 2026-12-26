@@ -167,7 +167,7 @@ start).
 | 404 | `not_found` | Unknown route, unknown device id, unknown (or expired) job id, or `open-fits` on a missing file. Wave 2: a missing folder in `GET /api/fs/list`, an unknown cache kind, a job with nothing to download. |
 | 405 | `method_not_allowed` | Wrong HTTP method on a known route. |
 | 409 | `not_connected` | Camera or mount command with that device not connected. Also a mount command whose device was disconnected while it ran: its result is discarded. |
-| 409 | `busy` | Exposure requested while the camera exposes, downloads, is live (without `save`), or is still stopping. (Wave 3) any camera, wheel, focuser or autofocus command refused because another owner holds the device: the error carries `owner` (`"single"`, `"live"`, `"autofocus"`, `"filterwheel"`, `"sequence"`, `"jog"`); a jog during a GoTo slew, or on an axis another client is jogging (`owner: "jog"`); an offset or binning change while a Take shot waits for its frame or is being saved. `POST /api/connection` or a device connect while devices are connected to **another** address or mode. `PUT /api/profile` while a device is connected (message says why). A job start while a job of the same kind runs (`owner` = its id). |
+| 409 | `busy` | Exposure requested while the camera exposes, downloads, is live (without `save`), or is still stopping. (Wave 3) any camera, wheel, focuser or autofocus command refused because another owner holds the device: the error carries `owner` (`"single"`, `"live"`, `"autofocus"`, `"filterwheel"`, `"sequence"`, `"jog"`, `"calibrate"`); a jog during a GoTo slew, or on an axis another client is jogging (`owner: "jog"`); an offset or binning change while a Take shot waits for its frame or is being saved. `POST /api/connection` or a device connect while devices are connected to **another** address or mode. `PUT /api/profile` while a device is connected (message says why). A job start while a job of the same kind runs (`owner` = its id). |
 | 409 | `parked` | `goto` or `tracking` on a parked mount; (wave 3) a jog on a parked mount. |
 | 409 | `dark_slot` | (wave 3 review) a Light or Flat Take shot, or an autofocus start, while the filter wheel is settled on (or turning to) its opaque `Dark` slot; `details.slot` names it. |
 | 409 | `clock_error` | (wave 3) `goto` while the mount clock is more than 60 s off (`MountState.goto_blocked`); the message is the connect message (H4). |
@@ -1125,7 +1125,7 @@ client opened later has every one of them at once.
 
 ```
 CameraState += {
-  "owner": "idle"|"live"|"single"|"autofocus"|"sequence",  // who drives the camera ("sequence": wave 6)
+  "owner": "idle"|"live"|"single"|"autofocus"|"sequence"|"calibrate",  // who drives the camera ("sequence": wave 6)
   "settings": CaptureSettings,        // what the NEXT frame uses; server state shared by every client
   "current": FrameSettings|null,      // the frame being exposed now (null when nothing exposes)
   "save_pending": int,                // Take shots still waiting for their frame (0 or 1)
@@ -3827,6 +3827,65 @@ CalibrationBody = {"darks"?: int (0-999, default 20), "biases"?: int (0-999, def
   Light steps. `409 run_active` while a run is active; `400
   invalid_argument` when there is no Light step to match.
 
+### Calibrate: darks and flats
+
+Darks, biases and flats taken step by step (`argos/server/calibrate.py`; the checks are in
+`argos/core/calibration/flats.py`). No master is built and no photometry uses these frames.
+
+| Method | Path | Answer |
+|---|---|---|
+| GET | `/api/calibrate` | CalibrateState |
+| POST | `/api/calibrate/darks`, `/api/calibrate/flats` | CalibrateState (`running`) |
+| POST | `/api/calibrate/continue` | CalibrateState (`running`): the observer did what `turn` or `adjust` asked |
+| POST | `/api/calibrate/stop` | CalibrateState; frames kept; harmless when idle |
+
+```
+CalibrateState = {
+  "state": "idle"|"running"|"waiting"|"done"|"stopped"|"failed",   // waiting: the observer must act
+  "kind": "darks"|"flats"|null, "run": int,                        // run: +1 at each start
+  "step": "light"|"frames"|"turn"|"adjust"|null,
+  "problem": "too_bright"|"too_dark"|"flicker"|"uneven"|"saturated"|"unstable"
+            |"arm_closed"|"focus_moved"|"wheel"|"device"|null,
+  "message": string|null,                                          // the server's words
+  "done": int, "total": int, "position": 1|2,
+  "exposure_s": float|null, "level_adu": int|null, "target_adu": [25000, 35000],
+  "settings": {"gain", "filter", "exposure_s", "source": "last_run"|"camera"},
+  "estimate_s": {"darks": int, "flats": int},
+  "available": bool, "reason": string|null,                        // whether a set can start now
+  "folder": path|null,
+  "result": {"ok": bool, "frames": int, "evenness_pct": float|null, "level_adu": int}|null,
+  "started_utc": ISO|null, "ended_utc": ISO|null}
+```
+
+The record is the `calibrate` event on every change, sent once to a new client.
+
+- **Settings** are those of the newest run on disk with Light frames (its longest series),
+  else the camera's. Darks and biases are the end-of-run card's (20 and 30), biases first.
+- **Darks** go behind the wheel's `Dark` slot when there is one, and the wheel then goes back.
+  The observer also covers the telescope. A dark 100 ADU above the biases fails (`device`).
+- **Flats**: the run's filter; the focuser back to the `FOCUSPOS` of the run's last Light, when
+  known; at most 5 test frames to reach 25 000-35 000 ADU in green; 10 flats; `turn`; 10 more.
+  An exposure under 0.5 s asks once to dim (`too_bright`), then is accepted. Limits: 0.01-30 s.
+  A frame out of range, saturated, more than 2 % from its position's test frame, or with bands
+  that differ by more than 1 % is not saved and is taken again once; then `adjust`.
+- **`focus_moved`** (`adjust`): the focuser did not reach the run's step. Continue tries again,
+  then goes on with the focus as it is.
+- **`evenness_pct`**: over 95 % of the field, the two positions agree within this, once a plane
+  is taken out; above 2 % the set ends `failed`, `uneven`. The plane itself is not judged: past
+  2 % from edge to edge it is told in `message` and the log.
+- **Refusals** (`409`): `not_connected` (camera), `run_active`, `busy` (autofocus, or a set
+  already runs), `arm_closed` (flats: a Seestar `AtHome`, or a parked mount), `wheel` (flats: no
+  wheel connected, or not the run's slot), `device` (no room on the disk); Continue:
+  `not_waiting`.
+- While a set runs or waits, camera, wheel, focuser and mount commands, an autofocus and a
+  sequence start are `409 busy`, `owner: "calibrate"`; stopping the mount and switching
+  tracking on are not. The server itself never moves the mount or starts tracking.
+- **Files**: `calibration/<night>_<model>_g<gain>/{biases,darks,flats}` beside the sessions
+  folder, with `session.json` and `calibration.json` (state, evenness and slope of each kind).
+  A second set of the same kind the same night takes the next folder, `-2`.
+- **Simulator**: `ARGOS_SIM_PANEL="brightness=20000,tilt=0.1,flicker=0.5"` lays a light panel on
+  the lens (ADU/s at gain 80); off by default.
+
 ### Errors (wave 6b)
 
 | HTTP | code | When |
@@ -4862,6 +4921,7 @@ DeviceState     = {"state": "disconnected"|"connecting"|"connected"|"busy"|"erro
 | `{"type": "comparison_quality", …ComparisonQuality}` | Wave 5. The leave-one-out report after every measured frame (`report: null` after a reset). |
 | `{"type": "photometry", …PhotometryStatus}` | Wave 5. Every change of the live photometry status (set, field, outcome of a measurement). |
 | `{"type": "attention", …AttentionState}` | Wave 6b. Every change of the attention list (raised, updated, reopened, cleared, acknowledged); once to a client that connects. A snapshot. |
+| `{"type": "calibrate", …CalibrateState}` | Every change of a set of darks or flats, or of whether one can start; once to a client that connects. A snapshot. |
 | `{"type": "shutdown", …ShutdownEvent}` | Wave 8. Each stage of a shutdown started by `POST /api/app/shutdown`, the last one `exit`. A snapshot. |
 | `{"type": "log", …LogEntry}` | Server events, plus WARNING-and-above records from `argos.core`, such as Alpaca driver warnings (core INFO, logged on every exposure, stays in the server log; a core message repeated within 60 s is sent once). Right after the first `status` (and `network`, `stellarium`, `activity`, in that order), a new client receives the last 200 log lines, oldest first, so a page opened mid-session shows what happened before; older lines come from `GET /api/logs`. A client that reconnects drops the lines whose `seq` it already holds. |
 

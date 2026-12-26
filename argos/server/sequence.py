@@ -733,6 +733,7 @@ class SequenceService:
                     "Autofocus is running — it owns the camera. Wait for it to finish.",
                     details={"owner": "autofocus"},
                 )
+            hub.calibrate.refuse_if_active()
 
     def _acquire_camera(self, run: _Run) -> None:
         """``camera_service.acquire(SEQUENCE)``: live view and Take shot are pre-empted."""

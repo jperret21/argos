@@ -42,6 +42,8 @@ SEQUENCE_BUSY = "A sequence owns the focuser."
 
 
 def _busy_text(owner: str | None) -> str:
+    if owner == "calibrate":
+        return "The calibration owns the focuser."
     return SEQUENCE_BUSY if owner == "sequence" else AF_BUSY
 
 

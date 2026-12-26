@@ -99,6 +99,7 @@ from argos.server.autofocus import (
     AutofocusRun,
     idle_record,
 )
+from argos.server.calibrate import CalibrateService
 from argos.server.capture import (
     FALLBACK_EXPOSURE_MAX_S,
     FALLBACK_GAIN_MAX,
@@ -405,6 +406,7 @@ class Hub:
             log=lambda level, text: self.log(level, text, source="sequence", topic="sequence"),  # type: ignore[arg-type]
         )
         self.attention = AttentionService(self)
+        self.calibrate = CalibrateService(self)
 
         self.config.add_listener(self._on_config_changed)
         if self.config.load_error:
@@ -581,6 +583,7 @@ class Hub:
             snapshots.extend(self.sequence.snapshots(seq))
             # Wave 6b: the attention list and its history (a client joining mid-run).
             snapshots.extend(self.attention.snapshots(seq))
+            snapshots.extend(self.calibrate.snapshots(seq))
             return snapshots
 
     def devices(self) -> dict[str, Any]:
@@ -1186,6 +1189,8 @@ class Hub:
         if hasattr(self, "sequence"):
             # Wave 6a: a run that needs this device ends now (its exposure aborted).
             self.sequence.device_lost(device_id)
+        if hasattr(self, "calibrate"):
+            self.calibrate.device_lost(device_id)
         if device_id == "mount":
             # H3: a jogging axis is stopped while the handle can still reach the mount.
             self.jog.stop_all_before("Mount disconnected")
@@ -1952,6 +1957,7 @@ class Hub:
             )
         if owner == "sequence":
             raise ApiError(409, "busy", "A sequence owns the camera.", details={"owner": owner})
+        self.calibrate.refuse_if_active()
 
     def _validated_settings(self, changes: dict[str, Any]) -> CaptureSettings:
         """Lock held: the settings with *changes*, every field checked, never clamped (§3.4)."""
@@ -2880,7 +2886,7 @@ class Hub:
             raise ApiError(404, "not_found", f"No such file: {p}")
         with self._lock:
             owner = self._camera_state.owner
-            if owner in ("single", "autofocus", "sequence"):
+            if owner in ("single", "autofocus", "sequence", "calibrate"):
                 raise ApiError(
                     409,
                     "busy",
@@ -2992,6 +2998,7 @@ class Hub:
         ``begin_sequence_autofocus``); the camera goes back to the run at the end.
         """
         with self._lock:
+            self.calibrate.refuse_if_active()
             if self._slots["camera"].state != "connected" or self._camera is None:
                 raise ApiError(409, "not_connected", "Autofocus needs the camera connected")
             focuser = self.focuser.handle
@@ -3274,6 +3281,7 @@ class Hub:
         """The interlock (PROPOSAL §7, D2): the mount first, so a pause is never for nothing."""
         with self._lock:
             self._require("mount")
+        self.calibrate.refuse_if_active()  # a tablet may lie on the lens
         self.sequence.guard_motion(action, pause_run)
 
     def mount_goto(self, ra_hours: float, dec_deg: float, pause_run: bool = False) -> dict:

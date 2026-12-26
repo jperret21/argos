@@ -1030,6 +1030,26 @@ def create_app(settings: Settings, hub: Hub | None = None) -> FastAPI:
     def autofocus_stop() -> dict[str, Any]:
         return hub.stop_autofocus()
 
+    @api.get("/calibrate")
+    def get_calibrate() -> dict[str, Any]:
+        return hub.calibrate.record()
+
+    @api.post("/calibrate/darks")
+    def calibrate_darks() -> dict[str, Any]:
+        return hub.calibrate.start("darks")
+
+    @api.post("/calibrate/flats")
+    def calibrate_flats() -> dict[str, Any]:
+        return hub.calibrate.start("flats")
+
+    @api.post("/calibrate/continue")
+    def calibrate_continue() -> dict[str, Any]:
+        return hub.calibrate.proceed()
+
+    @api.post("/calibrate/stop")
+    def calibrate_stop() -> dict[str, Any]:
+        return hub.calibrate.stop()
+
     @api.get("/session/conditions")
     def session_conditions(
         since_seq: int = Query(default=0, ge=0), limit: int = Query(default=5000, ge=1, le=20000)
