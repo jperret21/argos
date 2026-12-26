@@ -46,6 +46,8 @@ ALPACA_MOUNT_POLL_S = 2.0
 #: The mount mode is read again this often: it is switched in the Seestar app, and it
 #: decides whether the star tracker allows a rotation.
 _ALIGNMENT_READ_S = 30.0
+#: Seconds between two reads of a driver site that answered 0/0 (S98).
+_SITE_READ_S = 30.0
 #: Extra wait after the exposure time before giving up on ImageReady.
 _READY_GRACE_S = 20.0
 _READY_POLL_S = 0.1
@@ -242,6 +244,8 @@ class AlpacaMount:
     """Implements :class:`~argos.server.devices.base.MountDevice`."""
 
     poll_interval_s = ALPACA_MOUNT_POLL_S
+    #: When to ask again for a site that was 0/0, or None: known, or not given at all.
+    _site_retry_at: float | None = None
 
     def __init__(self, host: str, port: int) -> None:
         self._scope = Telescope(host, port)
@@ -250,8 +254,9 @@ class AlpacaMount:
         except AlpacaError as exc:
             raise DeviceError(f"Mount: {exc}") from exc
         #: The driver's own site ``(lat, lon, elev|None)``, or ``None`` when it
-        #: does not expose one; read once here, at connect time, on the
-        #: connecting thread (the site check compares it, wave 2).
+        #: does not expose one; read here, at connect time, on the connecting
+        #: thread (the site check compares it, wave 2), and again by the poll
+        #: while it is 0/0 (S98: a Seestar says 0/0 until its arm has opened).
         self.driver_site = self._read_driver_site()
         #: AlignmentMode at connect (telescope.py:266-271), as the API names it.
         self.alignment = _alignment(getattr(self._scope, "alignment_mode", None))
@@ -267,6 +272,7 @@ class AlpacaMount:
         alpyca device. Several Seestar firmwares do not expose them: ``None``.
         So is exactly 0/0, what a driver answers when its site was never set.
         """
+        self._site_retry_at = None
         site = getattr(self._scope, "_site", None)
         if site is not None:
             try:
@@ -285,7 +291,8 @@ class AlpacaMount:
         if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
             return None
         if latitude == 0.0 and longitude == 0.0:
-            logger.info("Mount site 0/0: not set in the driver, not compared with Settings")
+            logger.debug("Mount site 0/0: not set in the driver, not compared with Settings")
+            self._site_retry_at = time.monotonic() + _SITE_READ_S
             return None
         try:
             elevation: float | None = float(device.SiteElevation)
@@ -327,6 +334,8 @@ class AlpacaMount:
             parked = self._scope.is_parked()
         except AlpacaError as exc:
             raise DeviceError(str(exc)) from exc
+        if self._site_retry_at is not None and time.monotonic() >= self._site_retry_at:
+            self.driver_site = self._read_driver_site()
         pier = {"EAST": "east", "WEST": "west"}.get(self._scope.side_of_pier() or "")
         if parked:
             state = "parked"

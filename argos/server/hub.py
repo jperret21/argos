@@ -3558,6 +3558,7 @@ class Hub:
                 self._mount_failing = False
                 self._last_reading = reading
                 self._apply_mount(self._mount_from_reading(reading), telemetry=True)
+            self.site_check.driver_site_read(generation, _driver_site(mount))
             self.site_check.on_reading(reading, generation)
             self.field.check_mount(reading.ra_hours, reading.dec_deg)
             if recovered:
