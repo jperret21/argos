@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import logging
 import math
 import time
 from dataclasses import dataclass
@@ -25,6 +26,8 @@ from argos.core.catalog.aavso import CatalogError
 # ESA's public Gaia Archive TAP endpoint. TAP synchronous requests are POSTed
 # (the archive's documented programmatic-access form) so the ADQL query never
 # becomes a very long URL at a telescope network proxy.
+logger = logging.getLogger(__name__)
+
 _TAP_SYNC_URL = "https://gea.esac.esa.int/tap-server/tap/sync"
 _CACHE_DIR = Path.home() / ".argos" / "cache" / "gaia"
 _CACHE_FRESH_S = 30 * 86400.0
@@ -174,7 +177,8 @@ def gaia_cone_search(
     except requests.RequestException as exc:
         if cached is not None:
             return _parse_csv(cached[0])
-        raise CatalogError(f"Gaia catalogue request failed: {exc}") from exc
+        logger.warning("Gaia catalogue request failed: %s", exc)
+        raise CatalogError("The Gaia catalogue cannot be reached.") from exc
     stars = _parse_csv(body)
     _store_cache(path, body)
     return stars

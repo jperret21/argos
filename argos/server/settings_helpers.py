@@ -62,7 +62,7 @@ def astap_state(path: str, database_path: str, database: str) -> dict[str, Any]:
         database_dir, source = (detected, "detected") if detected else (None, None)
         found = detected is not None
     if astap is None:
-        message = "ASTAP not found — install it or set the path above"
+        message = "ASTAP not found — install it (hnsky.org/astap.htm) or set the path below"
     elif folder_text:
         state = "Star database" if found else "Star database not found in"
         message = f"ASTAP detected: {astap} · {state}: {database_dir}"

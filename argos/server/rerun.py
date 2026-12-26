@@ -1435,7 +1435,8 @@ class RerunService:
         if reference == "solve" and not self._astap():
             return {
                 "code": "astap_missing",
-                "message": "ASTAP not found — set its path in Settings › Plate solving",
+                "message": "ASTAP not found — install it (hnsky.org/astap.htm) or set its path "
+                "in Settings › Plate solving",
             }
         return None
 

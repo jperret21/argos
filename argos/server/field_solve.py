@@ -210,7 +210,9 @@ def solve_green(
     astap = find_astap(settings.astap_path)
     if astap is None:
         return SolveResult(
-            False, message="ASTAP not found — set its path in Settings › Plate solving"
+            False,
+            message="ASTAP not found — install it (hnsky.org/astap.htm) or set its path in "
+            "Settings › Plate solving",
         )
     if green.ndim != 2:
         return SolveResult(False, message=f"expected a 2-D plane, got {green.shape}")

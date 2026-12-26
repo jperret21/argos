@@ -1253,3 +1253,23 @@ def test_a_real_frame_is_solved_by_astap(make_client, tmp_path):
     assert 1.0 < solution["scale_arcsec_px"] < 10.0
     assert field["wcs"]["frame_shape"] == solution["frame_shape"]
     _ = SimpleNamespace  # keep the import used when this test is skipped
+
+
+def test_vsx_down_keeps_the_comparison_stars():
+    """VSX answered 504 on 2026-12-26 while the chart service worked: the first field of
+    a new observer had no comparison star at all."""
+    from argos.core.catalog import CatalogError
+    from argos.server.field_catalog import CatalogRequest, run_request
+
+    api = FakeCatalog()
+
+    def down(*args, **kwargs):
+        raise CatalogError("The AAVSO site is not working right now (error 504)")
+
+    api.vsx_cone_search = down
+    request = CatalogRequest(ra_deg=291.0, dec_deg=42.0, radius_deg=1.0, fov_arcmin=60.0)
+    result = run_request(request, api)
+    assert result.ok and len(result.comparisons) == 2 and result.variables == []
+    assert "Variable stars (VSX) unavailable" in result.warnings[0]
+    api.comparisons = []
+    assert "error 504" in run_request(request, api).error

@@ -34,7 +34,7 @@ cameras: only data in multiples of 16 are read.
 
 | Area | Before | Now |
 |---|---|---|
-| FITS | no focus, no mount mode, no camera delay | `FOCUSPOS`, `FOCTEMP`, `MNTMODE`, `TREADY` |
+| FITS | no focus, no mount mode, no camera delay | `FOCUSPOS`, `FOCTEMP`, `MNTMODE`, `TREADY` (live) |
 | `session.json` | the requested pause between subs was lost | `interval_s` and `cadence_s` on each frame |
 | Mount mode | read at connect only: EQ to alt-az in the Seestar app left the star tracker without rotation | read again every 30 s |
 | Saturation flag | the Qt app's copy of the limit, whatever the telescope | the observer's limit, else the telescope profile's |
@@ -44,6 +44,9 @@ cameras: only data in multiples of 16 are read.
 | Jog | a second jog refused as a GoTo (live) | accepted (live) |
 | Profile check | false mismatch on a portrait S30 Pro (live) | none (live) |
 | First run | no word when Alpaca is off or ASTAP has no star database | both said, and the database downloads from Settings |
+| Offline catalogue | a field saved at home was found again only within 0.05° of the same centre | found up to half a field radius away |
+| AAVSO outage | VSX down (504 on 2026-12-26) also lost the comparison stars, a separate service | comparison stars kept, the missing part named (seen with VSX really down: 71 kept) |
+| Catalogue and ASTAP messages | raw Python errors; no word on where to get ASTAP | plain sentences |
 
 ## Not covered
 
