@@ -346,8 +346,27 @@ class AlpacaMount:
         if parked:
             raise MountParked(f"Mount is parked — unpark before {action}")
 
+    def _refuse_if_arm_closed(self) -> None:
+        """A Seestar with its arm closed says AtPark False but AtHome True, and its driver
+        takes a move all the same (S30 Pro, Alpaca 1.3.1, 2026-12-26; AtHome is False once
+        the arm is open). Other mounts may start from home; an unreadable AtHome blocks nothing.
+        """
+        if "seestar" not in str(self.name).lower():
+            return
+        try:
+            closed = getattr(self._scope, "_scope").AtHome is True
+        except Exception as exc:
+            logger.debug("AtHome not read: %s", exc)
+            return
+        if closed:
+            raise MountParked(
+                "The Seestar's arm is closed — open it in the Seestar app, "
+                "close the app, then try again"
+            )
+
     def goto(self, ra_hours: float, dec_deg: float) -> None:
         self._refuse_if_parked("slewing")
+        self._refuse_if_arm_closed()
         self._call(self._scope.slew_to, ra_hours, dec_deg)  # enables tracking first
 
     def sync(self, ra_hours: float, dec_deg: float) -> None:
@@ -375,6 +394,8 @@ class AlpacaMount:
     # -- wave 3: jog and tracking rate (telescope.py:564-634) ----------------
 
     def move_axis(self, axis: int, rate_deg_s: float) -> None:
+        if rate_deg_s:  # a stop is always sent
+            self._refuse_if_arm_closed()
         self._call(self._scope.move_axis, int(axis), float(rate_deg_s))
 
     def tracking_rates(self) -> list[str]:

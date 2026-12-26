@@ -1451,6 +1451,10 @@ JogBody = {"axis": "primary"|"secondary",
   still stops its axis (review of wave 3). The client keeps one counter per
   page, so a remounted jog pad never starts again below what the server
   saw.
+- A Seestar whose arm is closed (`AtHome` True) refuses a jog, a GoTo and a
+  Center with `409 parked` ("The Seestar's arm is closed — open it in the
+  Seestar app, …"); a stop is always sent. For one poll period after a jog's
+  stop, a `slewing` record is taken for that jog, not for a GoTo.
 - Refusals: `409 not_connected`, `409 parked`, `409 busy` while a GoTo slew
   runs ("Abort the slew before jogging").
 - `POST /api/mount/tracking-rate` sets the ASCOM `TrackingRate`

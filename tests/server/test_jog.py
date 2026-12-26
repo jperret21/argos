@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import time
 
 import pytest
@@ -363,3 +364,87 @@ def test_a_stop_that_keeps_failing_stays_pending_and_is_never_a_dead_man_stop(mo
     record = status(mount)["mount"]["jog"]
     assert record["stop_pending"] == [] and record["stop_failed"] == []
     assert "Stop confirmed (primary axis)." in log_messages(mount)
+
+
+# -- first live run on a Seestar S30 Pro (2026-12-26) ------------------------------
+
+
+def _record_slewing(hub) -> None:
+    """The mount record as the poll left it: Slewing read while the axis moved."""
+    with hub._lock:
+        hub._mount_state = dataclasses.replace(hub._mount_state, state="slewing")
+
+
+def test_a_second_jog_right_after_a_stop_is_not_taken_for_a_goto(mount):
+    hub = mount.app.state.hub
+    assert _jog(mount, "secondary", 1.0).status_code == 200
+    mount.post("/api/mount/jog/stop", json={"axis": "secondary"}, headers=AUTH)
+    _record_slewing(hub)
+    assert _jog(mount, "primary", 1.0).status_code == 200
+    mount.post("/api/mount/jog/stop", json={}, headers=AUTH)
+    # Once a GoTo started (or the poll period passed), slewing is a slew again.
+    hub.jog.stop_all_before("GoTo")
+    _record_slewing(hub)
+    response = _jog(mount, "primary", 1.0)
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "busy")
+
+
+def test_a_refused_start_leaves_no_stop_pending(mount, monkeypatch):
+    from argos.server.devices.base import MountParked
+
+    def closed(self, axis, rate):
+        raise MountParked("The Seestar's arm is closed")
+
+    device = type(mount.app.state.hub._slots["mount"].handle)
+    monkeypatch.setattr(device, "move_axis", closed)
+    response = _jog(mount, "secondary", 1.0)
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "parked")
+    record = mount.app.state.hub.jog.record()
+    assert record["stop_pending"] == [] and record["secondary"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("name", "at_home", "refused"),
+    [
+        ("Seestar S30 Pro_x Telescope", True, True),
+        ("Seestar S30 Pro_x Telescope", False, False),
+        ("Seestar S30 Pro_x Telescope", None, False),  # AtHome not readable
+        ("Another mount", True, False),  # may start from home
+    ],
+)
+def test_a_seestar_with_its_arm_closed_does_not_move(name, at_home, refused):
+    from argos.server.devices.alpaca import AlpacaMount
+    from argos.server.devices.base import MountParked
+
+    class Device:
+        @property
+        def AtHome(self):  # noqa: N802 - ASCOM property name
+            if at_home is None:
+                raise RuntimeError("not implemented")
+            return at_home
+
+    class Scope:
+        _scope = Device()
+        calls: list = []
+
+        def is_parked(self):
+            return False
+
+        def move_axis(self, *args):
+            self.calls.append(args)
+
+        def slew_to(self, *args):
+            self.calls.append(args)
+
+    mount = AlpacaMount.__new__(AlpacaMount)
+    mount.name, mount._scope = name, Scope()
+    mount._scope.calls = []
+    for move in (lambda: mount.move_axis(1, 1.0), lambda: mount.goto(5.0, 20.0)):
+        if refused:
+            with pytest.raises(MountParked, match="arm is closed"):
+                move()
+        else:
+            move()
+    assert len(mount._scope.calls) == (0 if refused else 2)
+    mount.move_axis(1, 0.0)  # a stop is always sent
+    assert mount._scope.calls[-1] == (1, 0.0)

@@ -21,6 +21,11 @@ from argos.core.hardware import catalog
 from argos.core.hardware.profile import TelescopeProfile
 
 
+def _same_size(profile: TelescopeProfile, width: int, height: int) -> bool:
+    """The same sensor, in either orientation: the S30 Pro's driver reports 2160×3840."""
+    return sorted((width, height)) == sorted((profile.sensor_width_px, profile.sensor_height_px))
+
+
 def mismatches(
     profile: TelescopeProfile,
     *,
@@ -37,7 +42,7 @@ def mismatches(
     """
     found: list[str] = []
 
-    if width and height and (width, height) != (profile.sensor_width_px, profile.sensor_height_px):
+    if width and height and not _same_size(profile, width, height):
         found.append(
             f"driver reports {width}×{height}, profile {profile.key} expects "
             f"{profile.sensor_width_px}×{profile.sensor_height_px}"
@@ -76,11 +81,7 @@ def suggest(
             return by_sensor[0]
 
     if width and height:
-        by_size = [
-            p
-            for p in catalog.PROFILES.values()
-            if (p.sensor_width_px, p.sensor_height_px) == (width, height)
-        ]
+        by_size = [p for p in catalog.PROFILES.values() if _same_size(p, width, height)]
         if len(by_size) == 1:
             return by_size[0]
 

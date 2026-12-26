@@ -70,3 +70,10 @@ def test_ambiguous_resolution_suggests_nothing():
 
 def test_unknown_camera_suggests_nothing():
     assert detect.suggest(camera_name="Some other telescope", width=640, height=480) is None
+
+
+def test_a_portrait_frame_is_the_same_sensor():
+    """The S30 Pro's own driver reports 2160×3840."""
+    assert detect.mismatches(catalog.S30_PRO, width=2160, height=3840) == ()
+    assert detect.suggest(width=2160, height=3840).key == "s30pro"
+    assert detect.mismatches(catalog.S30_PRO, width=1080, height=1920)
