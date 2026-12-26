@@ -17,6 +17,9 @@ Fixes found on the first live day with an S30 Pro (2026-12-26) and by a first-ti
 - **Proper motions (S89).** A re-run made while Gaia was down measured fast stars at their
   old position. `pm_source` is absent from the star in the re-run's `targets.json`.
 
+- **Several telescopes (S90).** A re-run made with another telescope selected than the one
+  that took the frames has wrong errors and slightly wrong magnitudes. Run it again.
+
 ## S86: a star centred on a repaired pixel is flagged
 
 **What was wrong.** The S30 Pro replaces 8 464 pixels by the mean of their four same-colour
@@ -65,19 +68,60 @@ said nothing the observer would see.
 **What changed.** A refusal is asked again twice, and a re-run left without an answer says
 so in its result (`stars_no_proper_motion`).
 
+## S90: a saved frame is measured as its own telescope
+
+**What was wrong.** A re-run or an opened file took the black level, the aperture (for
+scintillation), the linearity limit and the plate-solve scale of the telescope selected in
+Settings, not of the one that took the frame. A frame without a usable `EGAIN` also took
+the selected telescope's e-/ADU, at the Camera form's gain.
+**What changed.** All of them follow the frame's `TELESCOP`. The observer's own linearity
+limit is kept. The same files give the same curves whatever telescope is selected (test).
+The curve CSV has a new last column, `gain_status`. When the camera's e-/ADU is not known (an
+S50 Pro without a driver value or a photon-transfer file) it says `unknown`, and the AAVSO
+report has `MERR` = `na`. When it was never measured for that telescope (driver, file or
+reference curve: S30, S50, S50 Pro) it says `unverified`, and `MERR` is still written. The
+export preview warns in both cases: on the S30 Pro the driver says 0.8 where 0.228 is
+measured.
+**Before any AAVSO report from an S50 Pro, measure its gain** (S73's method on its frames):
+a wrong gain also moves the magnitudes, see Limits.
+**Effect.** RR Lyr 2026-09-25, 24 frames, 7 stars, 168 points. With the S50 selected, 0.5.0's
+rule moved the magnitudes by up to 16 mmag (rms 3.1) and the errors by a factor of 0.84 to
+1.42; now nothing moves. With the S30 Pro selected, nothing changes.
+**Limits.** The 3-sigma detection rule and the comparisons' weights still use the
+placeholder of 1.0 e-/ADU when the gain is not known. Forced on the same frames (true value
+0.228), it moves the magnitudes by up to 19 mmag (rms 3.7). A file that names no telescope ARGOS knows is
+measured as the selected one, as before.
+
+## S91: a re-run solves every frame guided by 1 or 2 stars
+
+**What was wrong.** One guide star shows that the field moved, not that it turned. A re-run
+solved every other such frame and carried the solution over to the next one. On an alt-az
+mount the apertures then left the stars, more so far from the guide star, and nothing said it.
+**What changed.** Each of these frames is solved (about 0.1 s here), and the 1 or 2 guide
+stars only correct its shift. If a solve fails, the previous frame's solution is used as before.
+**Effect.** Against each frame's own solution, XX Cyg 2026-08-29 050148Z (22 frames): the worst
+aperture error over the field goes from 12.7 to 0.3 green px; over the measured stars, near
+the centre, from 0.8 to 0.3. XX Cyg itself moves by 21 mmag rms, 79 at most. Point-to-point
+scatter falls for 5 of the 6 stars and rises for one faint star (000-BJV-178). XX Cyg
+2026-09-07 040723Z (3 to 5 guide stars): nothing changes.
+**Limits.** Live photometry keeps the old rule: a sub may still be measured through the
+previous sub's solution. Re-run a session guided by 1 or 2 stars.
+
 ## Fixed
 
 | Area | Before | Now |
 |---|---|---|
 | FITS | no focus, no mount mode, no camera delay | `FOCUSPOS`, `FOCTEMP`, `MNTMODE`, `TREADY` (live) |
 | `session.json` | the requested pause between subs was lost | `interval_s` and `cadence_s` on each frame |
+| `session.json` | nothing on where the time goes between two subs | `ready_s`, `download_s` and `save_s` on each frame |
 | Mount mode | read at connect only: EQ to alt-az in the Seestar app left the star tracker without rotation | read again every 30 s |
 | Saturation flag | the Qt app's copy of the limit, whatever the telescope | the observer's limit, else the telescope profile's |
 | Bayer layout | the green plane assumed GRBG or GBRG | RGGB and BGGR files lose their first column, which puts green where it is read |
-| S50 Pro | taken for an S30 Pro (same 3840×2160) | its own profile, not validated: published optics, gain and noise not measured |
+| S50 Pro | taken for an S30 Pro (same 3840×2160) | its own profile, not validated: published optics, no gain or noise taken from another sensor. Its error bars are not reliable until its gain is measured, and the log says so |
 | Wrong telescope profile | a warning; the run started all the same | the run is refused until the right telescope is chosen or "Run anyway" is pressed, which `session.json` records |
 | Closed arm | the mount took the move | jog, GoTo and Center refused |
 | Jog | a second jog refused as a GoTo (live) | accepted (live) |
+| Mount site | a driver that answers 0/0 (never set) was taken at its word: a false "site mismatch" thousands of km away | ignored; the mount's pointing is still compared with the Settings site |
 | Profile check | false mismatch on a portrait S30 Pro (live) | none (live) |
 | First run | no word when Alpaca is off or ASTAP has no star database | both said, and the database downloads from Settings |
 | ASTAP | to find and install by hand, with its star database | **Install ASTAP** in Settings downloads both from the ASTAP project (macOS arm64, Linux x86-64; the Linux program has not been run here) |

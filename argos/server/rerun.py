@@ -47,6 +47,7 @@ from argos.core.photometry.lightcurve import (
     series_label,
 )
 from argos.core.photometry import params as _core_params
+from argos.core.hardware.egain import profile_of_header
 from argos.core.photometry.params import PhotometryParams, frame_egain, measure_frame
 from argos.core.photometry.tracking import (
     ApertureTracker,
@@ -565,8 +566,9 @@ class BatchRun:
         params = self._req.params
         if hasattr(params, "with_frame"):
             # S73: the camera's measured e-/ADU (``frame_egain``) and, green-plane model,
-            # the read noise measured with it; S74: the frame's exposure, airmass, height.
-            params = params.with_frame(egain=egain, **self._read_scintillation(fpath))
+            # the read noise measured with it; S74: the frame's exposure, airmass, height;
+            # S90: its telescope's black level, aperture and linearity limit.
+            params = params.with_frame(egain=egain, **self._read_frame_inputs(fpath))
         elif egain is not None and egain != params.egain:  # GUARD: a core before S73
             params = replace(params, egain=egain)
         # S70 (with S69, GUARD): the frame's own e-/ADU in every SNR of the frame — the
@@ -768,7 +770,9 @@ class BatchRun:
         self._reference_index = self._file_index
         self._rotation_attempted = None
         self._tracker = self._build_tracker(green)
-        self._tracker.update(green)
+        # S91: this frame's own solution has its rotation; 1 or 2 anchors would spoil it.
+        steady = len(self._anchor_stars) >= _LOCK_VERIFY_MIN_ANCHORS
+        self._tracker.update(green, allow_rotation=steady)
         return TrackedWCS(self._reference, self._tracker)
 
     def _resolve_rotation(self, green, wcs, diag, frame_no: int, fname: str):
@@ -858,15 +862,20 @@ class BatchRun:
         counted are those centred within 1 px (``offsets``). Returns ``(wcs, verified,
         offsets)``, the offsets of the frame's final solution."""
         n = self._centred_anchors(offsets)
+        fresh = self._tracker is not None and self._fresh(wcs)
         if (
             self._tracker is None
             or not self._anchor_stars
             or n >= _LOCK_VERIFY_MIN_ANCHORS
-            or self._fresh(wcs)
+            or (fresh and self._reference_index == self._file_index)
         ):
             self._unverified_logged = False
             return wcs, True, offsets
-        solution = self._solve(green, fname)
+        # S91: 1 or 2 anchors follow a shift, not the field's rotation: the frame's own
+        # solution first, the previous frame's only when it does not solve.
+        kept = (self._reference, self._reference_index, self._tracker, self._anchor_stars)
+        before = offsets
+        solution = self._solve(green, fname, flags=not fresh)
         if solution is not None:
             tracked = self._adopt(solution, green)
             offsets = self._centring(green, tracked)
@@ -878,7 +887,12 @@ class BatchRun:
                 self._unverified_logged = False
                 diag.record("event", frame=frame_no, what="lock_verified_by_solve", anchors=n)
                 return tracked, True, offsets
-            wcs = tracked
+            if not fresh:
+                wcs = tracked
+        if fresh:  # verified on the previous frame's solution (S56 as amended)
+            self._reference, self._reference_index, self._tracker, self._anchor_stars = kept
+            self._unverified_logged = False
+            return wcs, True, before
         self._frames_unverified += 1
         if not self._unverified_logged:
             self._unverified_logged = True
@@ -1005,6 +1019,7 @@ class BatchRun:
                 ),
                 relative_flux=res.relative.flux_ratio if res.relative else None,
                 relative_flux_err=res.relative.flux_ratio_err if res.relative else None,
+                gain_status=self._params.gain_status,
             )
             lc = curves.setdefault(
                 key,
@@ -1247,9 +1262,10 @@ class BatchRun:
         return arr, jd, frame_egain(header, egain_table), filter_name
 
     @staticmethod
-    def _read_scintillation(fpath: Path) -> dict:
-        """The frame's ``EXPTIME``, ``AIRMASS`` and ``SITEELEV`` for its scintillation
-        (S74, ``frame_scintillation_inputs``); empty when unreadable or (GUARD) before S74."""
+    def _read_frame_inputs(fpath: Path) -> dict:
+        """The frame's ``EXPTIME``, ``AIRMASS`` and ``SITEELEV`` for its scintillation, and
+        its telescope (S74, S90, ``frame_scintillation_inputs``); empty when unreadable or (GUARD) before S74.
+        """
         inputs = getattr(_core_params, "frame_scintillation_inputs", None)
         if inputs is None:
             return {}
@@ -1308,15 +1324,22 @@ def _engine_egain(hub: "Hub") -> float:
 
 
 def _frame_solver(
-    cfg_get, centre: tuple[float, float] | None, cancel: threading.Event, on_stage=None
+    cfg_get,
+    centre: tuple[float, float] | None,
+    cancel: threading.Event,
+    on_stage=None,
+    profile=None,
 ) -> Callable[[np.ndarray], object]:
-    """``batch_frame_solver`` through the cancellable ASTAP runner (S43/S58 re-solves)."""
+    """``batch_frame_solver`` through the cancellable ASTAP runner (S43/S58 re-solves).
+    ``profile``: the telescope the frames name (S90)."""
     from argos.core.imaging.astrometry_session import build_solve_settings, wcs_from_result
     from argos.server.field_solve import SolveCancelled, solve_green
 
     def solve(green):
         plane = np.asarray(green)
-        settings = build_solve_settings(cfg_get, plane.shape, live=True, mount_radec=centre)
+        settings = build_solve_settings(
+            cfg_get, plane.shape, live=True, mount_radec=centre, profile=profile
+        )
         settings.allow_blind_retry = False
         if on_stage is not None:
             on_stage("re-solving")
@@ -1458,11 +1481,26 @@ class RerunService:
     def _params(self) -> PhotometryParams:
         return PhotometryParams.from_config(self._hub.config.get, egain=_engine_egain(self._hub))
 
+    def _params_of(self, params: PhotometryParams, path: Path) -> PhotometryParams:
+        """``params`` for one saved frame: its own e-/ADU and its telescope's constants."""
+        from astropy.io import fits
+
+        try:
+            header = fits.getheader(path)
+        except Exception:
+            return params
+        table = self._hub.config.get("camera.egain_table", {}) or {}
+        return params.with_frame(
+            egain=frame_egain(header, table), **BatchRun._read_frame_inputs(path)
+        )
+
     def plan(self, body: dict[str, Any]) -> dict[str, Any]:
         """``POST /api/review/rerun/plan``: what a start now would do; never writes."""
         session, frames_dir, mode, tset, reference, ref_frame = self._resolve(body)
         selection = self._discover(frames_dir, tset.object_name)
         params = self._params()
+        if selection.paths:  # S90: what its first frame is measured with
+            params = self._params_of(params, selection.paths[0])
         first = ref_frame or (selection.paths[0] if selection.paths else None)
         return {
             "session": str(session),
@@ -1559,7 +1597,13 @@ class RerunService:
                 site=site,
                 diagnostics=bool(diagnostics),
                 egain_table=egain_table,
-                solver=_frame_solver(cfg_get, _wcs_centre(wcs), ctx.cancel_event, stage),
+                solver=_frame_solver(
+                    cfg_get,
+                    _wcs_centre(wcs),
+                    ctx.cancel_event,
+                    stage,
+                    BatchRun._read_frame_inputs(paths[0]).get("profile"),
+                ),
                 proper_motions=_proper_motion_lookup(cfg_get, unanswered),  # S77
                 proper_motions_unanswered=unanswered,
             )
@@ -1631,7 +1675,11 @@ class RerunService:
         arr, _ = on_green_diagonal(arr, *bayer_cards(header))
         green = green_plane(arr)
         settings = build_solve_settings(
-            self._hub.config.get, green.shape, live=False, mount_radec=header_hint(header)
+            self._hub.config.get,
+            green.shape,
+            live=False,
+            mount_radec=header_hint(header),
+            profile=profile_of_header(header),
         )
         try:
             result = solve_green(

@@ -45,6 +45,10 @@ class FrameRecord:
     #: What the plan asked for: the pause after the sub, or its start-to-start cadence.
     interval_s: float | None = None
     cadence_s: float | None = None
+    #: What the sub really took (s): start command to image ready, download, FITS write.
+    ready_s: float | None = None
+    download_s: float | None = None
+    save_s: float | None = None
 
 
 @dataclass

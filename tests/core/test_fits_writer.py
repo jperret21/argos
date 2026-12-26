@@ -148,7 +148,7 @@ def test_s30_uses_the_imx662_reference_when_driver_has_no_egain(tmp_path: Path) 
 
 
 def test_an_unnamed_sensor_gets_no_other_sensors_noise(tmp_path: Path) -> None:
-    """The S50 Pro's read noise and full well are unknown: no card, not the IMX585's."""
+    """The S50 Pro's gain, read noise and full well are unknown: no card, not the IMX585's."""
     active.set_profile(catalog.get("s50pro"))
     try:
         hdr = _write_frame(tmp_path)
@@ -156,7 +156,7 @@ def test_an_unnamed_sensor_gets_no_other_sensors_noise(tmp_path: Path) -> None:
         active.set_profile(catalog.S30_PRO)
 
     assert hdr["INSTRUME"] == "ZWO Seestar S50 Pro camera"
-    assert "RDNOISE" not in hdr and "FULLWELL" not in hdr
+    assert not {"EGAIN", "EPERDN", "GAIN_E", "RDNOISE", "FULLWELL"} & set(hdr)
 
 
 def test_default_profile_headers_are_the_s30_pro(tmp_path: Path) -> None:

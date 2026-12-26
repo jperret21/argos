@@ -158,7 +158,7 @@ def test_batch_measures_and_writes_uncertainty_aware_csv(_scene) -> None:
     assert header == (
         "jd_utc,bjd_tdb,mag,mag_err,formal_mag_err,sigma_syst,airmass,fwhm,sky_adu,"
         "comps_used,relative_flux,relative_flux_err,relative_comps_used,"
-        "saturated,suspect"
+        "saturated,suspect,gain_status"
     )
     reloaded = LightCurve.from_csv(csvs[0])
     assert len(reloaded.points) == 3
@@ -1047,17 +1047,25 @@ def test_a_re_run_flags_a_lock_on_two_anchors_without_a_fresh_solution_s58(tmp_p
 
 def test_a_re_run_verifies_two_anchors_on_a_fresh_solution_s58(tmp_path) -> None:
     """S58: a frame measured through its own solution or the previous frame's,
-    within 10 px of it, is verified: a solver re-solves every other frame and no
-    point is flagged. After a jump onto a neighbour (the S43 check passes) the
-    tracker moved the apertures 28 px: the frame is re-solved, never measured on
-    blank sky."""
+    within 10 px of it, is verified: each frame is solved (S91; every other one
+    before) and no point is flagged, nor when every other solve fails. After a jump
+    onto a neighbour (the S43 check passes) the tracker moved the apertures 28 px:
+    the frame is measured on its own solution, never on blank sky."""
     req, ref, _jumped = _two_anchor_scene(tmp_path)
     calls: list = []
     req.solver = lambda green: calls.append(green.shape) or ref
     result, _points = _run_batch(req)
     assert not any(p.suspect for p in result.curves["T@clear"].points)
-    assert len(calls) == 3  # frames 0, 2 and 4: 1 and 3 use the previous frame's
+    assert len(calls) == 6
     assert result.frames_unverified == 0
+
+    (tmp_path / "every_other").mkdir()
+    req, ref, _jumped = _two_anchor_scene(tmp_path / "every_other")
+    answers = iter([ref, None] * 3)
+    req.solver = lambda green: next(answers)  # 1, 3 and 5 use the previous frame's
+    result, _points = _run_batch(req)
+    assert result.frames_unverified == 0
+    assert not any(p.suspect for p in result.curves["T@clear"].points)
 
     (tmp_path / "jump").mkdir()
     req, ref, jumped = _two_anchor_scene(tmp_path / "jump", n=4, jump_at=2)
@@ -1065,7 +1073,7 @@ def test_a_re_run_verifies_two_anchors_on_a_fresh_solution_s58(tmp_path) -> None
 
     def solver(green):
         solved.append(len(solved))
-        return ref if len(solved) == 1 else jumped
+        return ref if len(solved) <= 2 else jumped
 
     req.solver = solver
     result, _points = _run_batch(req)
@@ -1073,7 +1081,7 @@ def test_a_re_run_verifies_two_anchors_on_a_fresh_solution_s58(tmp_path) -> None
     assert len(points) == 4 and not any(p.suspect for p in points)
     mags = [p.mag for p in points]
     assert max(mags) - min(mags) < 0.05, mags  # never a blank-sky value
-    assert len(solved) == 2  # frame 0 (no fresh solve) and frame 2 (the jump)
+    assert len(solved) == 4  # every frame (S91); 0 and 2 before
 
 
 def test_a_field_moving_6_px_per_frame_is_verified_on_the_previous_solution_s56(
@@ -1082,8 +1090,9 @@ def test_a_field_moving_6_px_per_frame_is_verified_on_the_previous_solution_s56(
     """S56 as amended on 2026-11-16 (S58 in the re-run): a frame measured through the
     previous frame's solution is verified when the tracker moved no aperture 10 px or
     more from it. The converged tracker (S69) sees the owner's fields move 4-7.5 px
-    between subs; with the 2 px threshold every such frame was re-solved (6 solves in
-    6 frames here), with 10 px every other frame is (3), and no point is flagged."""
+    between subs. Each frame is solved first (S91); here every other solve fails, and
+    those frames stand on the previous frame's solution, unflagged (the 2 px threshold
+    flagged them)."""
     drift = (5.0, 3.0)  # 5.8 px per frame
     base = {(1.0, 1.0): (40.0, 50.0), (2.0, 2.0): (80.0, 30.0), (3.0, 3.0): (30.0, 100.0)}
     ts = TargetSet(object_name="TWO Tau")
@@ -1112,7 +1121,7 @@ def test_a_field_moving_6_px_per_frame_is_verified_on_the_previous_solution_s56(
             key=lambda i: math.hypot(x - (40.0 + i * drift[0]), y - (50.0 + i * drift[1])),
         )
         calls.append(frame)
-        return solutions[frame]
+        return solutions[frame] if frame % 2 == 0 else None
 
     req = BatchRequest(
         fits_paths=paths,
@@ -1126,7 +1135,7 @@ def test_a_field_moving_6_px_per_frame_is_verified_on_the_previous_solution_s56(
     result, _points = _run_batch(req)
     assert not any(p.suspect for p in result.curves["T@clear"].points)
     assert result.frames_unverified == 0
-    assert calls == [0, 2, 4]  # [0, 1, 2, 3, 4, 5] with the 2 px threshold
+    assert calls == [0, 1, 2, 3, 4, 5]
 
 
 def _site_scene(tmp_path, site, *, n=3, software="Argos v0.4.2", step_min=10):
@@ -1598,7 +1607,7 @@ def test_off_centre_anchors_leaving_fewer_than_3_make_a_re_solve_due_s69(
     calls: list[int] = []
     req.solver = lambda green: calls.append(1) or _RotWCS(ref, 0.0)
     result, _points = _run_batch(req)
-    assert len(calls) == 2  # frames 0 and 2; 1 and 3 are fresh (the previous frame's)
+    assert len(calls) == 4  # every frame (S91)
     assert result.frames_unverified == 0
     assert not any(p.suspect for p in result.curves["T@clear"].points)
 

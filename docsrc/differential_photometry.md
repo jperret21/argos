@@ -123,7 +123,7 @@ the core's tracker and its callers (`argos/core/session/acquisition_engine.py`,
 |---|---|---|
 | No anchor seen (S35) | no star of the set at SNR ≥ 5 where the solution places it | live: no point for that frame |
 | Lock lost (S48, S43) | fewer than $\lceil n/2 \rceil$ of the $n$ anchors seen at SNR ≥ 5 after the tracker's update | live: no point, a solve due at once; re-run: the frame re-solved, else its points flagged *suspect* |
-| Few anchors (S56, S58) | fewer than 3 anchors centred within 1 px | verified only through a solution of this frame or the previous one, with the tracker moved less than 10 green px since it; else re-solved, else *suspect* |
+| Few anchors (S56, S58) | fewer than 3 anchors centred within 1 px | verified only through a solution of this frame or the previous one, with the tracker moved less than 10 green px since it; else re-solved, else *suspect*. A re-run solves every such frame, since 1 or 2 anchors do not give the field's rotation, and uses the previous solution only when one fails (S91) |
 | Rotation (S69 a) | the tracked rotation since the solution exceeds 2° | a solve is due; retried only after 2° more |
 | Off-centre (S69 b) | a comparison or check star seen at SNR ≥ 5 whose centroid is more than 1 green px from its aperture centre | left out of that frame's ensemble; its own row *suspect* |
 | Plate scale (S50, S55) | a new solution more than 1 % from the session's scale | refused; three solutions agreeing within 0.3 % move the reference |
@@ -313,7 +313,9 @@ order ({mod}`argos.core.hardware.egain`):
    other scaled gain is logged "scaled, not measured"); a scaled gain uses the
    measured read noise too;
 4. the driver's `ElectronsPerADU`;
-5. the sensor reference curve.
+5. the sensor reference curve. The S50 Pro has none, its sensor not being confirmed:
+   without 1-4 its e⁻/ADU is not known, the log says so, and its error bars and SNR
+   are not reliable. Its own photon-transfer file is `camera_calibration_s50pro.json`.
 
 That value is what goes into `EGAIN` in the FITS header, with its source in the
 comment, and the measured read noise into `RDNOISE`. A **saved frame**, opened
@@ -934,6 +936,7 @@ A run writes one CSV per star and filter in its `photometry/` folder;
 | `relative_comps_used` | count | comparisons behind $\rho$ in this row |
 | `saturated` | bool | the §3.5 saturation flag |
 | `suspect` | bool | any reason of §3.5: a hot pixel, a repaired pixel under the star, an unverified lock, a star off its aperture centre, a contradicted dominant comparison, a target without a detection |
+| `gain_status` | — | how far the camera's e⁻/ADU behind the errors can be trusted: `measured`; `unverified` (from the driver, a file's `EGAIN` or a reference curve: the errors may be wrong by a large factor); `unknown` (a placeholder of 1.0: `mag_err`, `formal_mag_err` and `relative_flux_err` mean nothing). Absent before 0.5.1 |
 
 ```{note}
 **The two ensemble counts are both here because they genuinely differ.** The
@@ -986,7 +989,7 @@ regenerates the file correctly.
 |---|---|
 | `NAME` | the target's name, upper case |
 | `DATE` | `jd_utc`, 6 decimals (0.086 s steps) |
-| `MAG`, `MERR` | `mag` and `mag_err` (the systematic floor included), 4 decimals |
+| `MAG`, `MERR` | `mag` and `mag_err` (the systematic floor included), 4 decimals; `MERR` is `na` when the camera's e⁻/ADU was not known; the preview says so, and warns when it was never measured |
 | `FILT` | `photometry.default_band`, `TG` by default |
 | `TRANS`, `MTYPE` | `NO` (untransformed), `STD` |
 | `CNAME`, `CMAG` | `ENSEMBLE`, `na` |

@@ -288,7 +288,12 @@ def test_a_sequence_gives_the_qt_files_and_points(make_client, tmp_path):
             assert np.array_equal(a[0].data, b[0].data)
 
     # Files of the run.
-    assert (ours / "session.json").read_bytes() == (theirs / "session.json").read_bytes()
+    logs = [json.loads((root / "session.json").read_text()) for root in (ours, theirs)]
+    for log in logs:  # measured durations: the server's only, never the same twice
+        for row in log["frames"]:
+            for key in ("ready_s", "download_s", "save_s"):
+                row.pop(key)
+    assert json.dumps(logs[0]) == json.dumps(logs[1])
     assert (ours / "observation.json").read_bytes() == (theirs / "observation.json").read_bytes()
     assert json.loads((ours / "observation.json").read_text())["planet_name"] == "SYN b"
     assert (ours / "targets.json").read_bytes() == (theirs / "targets.json").read_bytes()

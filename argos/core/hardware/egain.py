@@ -13,6 +13,9 @@ re-run of saved frames:
 4. the camera driver's ``ElectronsPerADU``;
 5. the sensor's reference curve, which no frame of this camera has confirmed.
 
+A telescope whose sensor is not known (the S50 Pro) has no reference curve: without 1-4
+its e-/ADU is not known, said so, and not written in the FITS.
+
 The value is an :class:`Egain`, a ``float`` that also says where it came from and,
 for a measurement (the file's ``rdnoise``, the profile's, or one scaled from it), the
 read noise measured with it: code that only wants the number keeps working unchanged.
@@ -36,6 +39,15 @@ SOURCE_DRIVER = "driver"
 SOURCE_HEADER = "header EGAIN"
 #: The observer's photon-transfer file, after the sensor's name ("IMX585 PTC file").
 SOURCE_CALIBRATION = "PTC file"
+#: No measurement, no driver value and no reference curve: the value is only a placeholder.
+SOURCE_UNKNOWN = "not known"
+
+#: How far an e-/ADU can be trusted (S90): measured on this camera model or by the observer;
+#: only told by the driver, a reference curve or a file (the S30 Pro's driver says 0.8 where
+#: 0.228 is measured); or not known at all.
+GAIN_MEASURED = "measured"
+GAIN_UNVERIFIED = "unverified"
+GAIN_UNKNOWN = "unknown"
 
 #: Gain settings already warned about (one warning per process and gain).
 _warned: set[tuple[str, int]] = set()
@@ -52,6 +64,16 @@ class Egain(float):
         obj.source = source
         obj.read_noise_e = read_noise_e
         return obj
+
+    @property
+    def status(self) -> str:
+        """``GAIN_MEASURED``, ``GAIN_UNVERIFIED`` or ``GAIN_UNKNOWN``."""
+        if self.source == SOURCE_UNKNOWN:
+            return GAIN_UNKNOWN
+        told = self.source in (SOURCE_DRIVER, SOURCE_HEADER) or self.source.endswith(
+            (" ref", " ref fallback")
+        )
+        return GAIN_UNVERIFIED if told else GAIN_MEASURED
 
     def __reduce__(self):  # pickling and copying keep the source
         return (Egain, (float(self), self.source, self.read_noise_e))
@@ -129,7 +151,9 @@ def _calibration_entry(sensor: str, gain_setting):
     entry = data.get(key) if isinstance(data, dict) else None
     if not isinstance(entry, dict):
         return None
-    label = f"{sensor_models.for_sensor(sensor).SENSOR_NAME} {SOURCE_CALIBRATION}"
+    known = sensor_models.is_known(sensor)
+    name = sensor_models.for_sensor(sensor).SENSOR_NAME if known else sensor
+    label = f"{name} {SOURCE_CALIBRATION}"
     return entry, key, label, path
 
 
@@ -152,8 +176,10 @@ def from_profile(profile: TelescopeProfile | None, gain_setting) -> Egain | None
     """The profile's photon-transfer e-/ADU at ``gain_setting`` (S73), or None.
 
     A value scaled from another gain carries the measured read noise too (the owner's
-    decision: the profile's (4.2 e-, S87) rather than the 1.5 e- Settings default) and is logged once as
-    "scaled, not measured" unless a measurement confirmed it (gain 100)."""
+    decision: the profile's, 4.2 e- on the S30 Pro (S87), rather than the 1.5 e- Settings
+    default) and is logged once as
+    "scaled, not measured" unless a measurement confirmed it (gain 100).
+    """
     if profile is None:
         return None
     found = profile.measured_gain(gain_setting)
@@ -205,7 +231,7 @@ def live(
     ``driver``: the driver's value, or a callable that reads it (called only when
     the table and the profile have nothing). ``profile`` defaults to the active one.
     A value from the driver or the reference curve is logged once per gain as
-    unverified when the profile has measurements (they cover other gains only).
+    unverified; a camera with none of them is logged as not known.
     """
     if profile is None:
         from argos.core.hardware import active
@@ -213,7 +239,7 @@ def live(
         profile = active.profile()
     value = (
         from_table(table, gain_setting)
-        or from_calibration(profile.sensor, gain_setting)
+        or from_calibration(profile.calibration_name, gain_setting)
         or from_profile(profile, gain_setting)
     )
     if value is not None:
@@ -224,7 +250,11 @@ def live(
     value = (
         Egain(driven, SOURCE_DRIVER)
         if driven is not None
-        else from_reference(profile.sensor, gain_setting)
+        else (
+            from_reference(profile.sensor, gain_setting)
+            if profile.sensor
+            else Egain(1.0, SOURCE_UNKNOWN)
+        )
     )
     _warn_unverified(profile, gain_setting, value)
     return value
@@ -251,7 +281,9 @@ def of_frame(header, table=None) -> Egain | None:
     profile's photon-transfer
     measurement (S73: an S30 Pro frame at gain 80 says 0.8 or 1.723, the driver's or
     the reference curve's, where the camera measures 0.228); then its ``EGAIN``.
-    None (the caller keeps its live chain) when nothing is usable.
+    A frame that names its telescope never gets another one's value (S90): without any of
+    these it takes that telescope's reference curve, else ``SOURCE_UNKNOWN``. None (the
+    caller keeps its live chain) only when the frame names no telescope ARGOS knows.
     """
     gain = header.get("GAIN")
     if isinstance(gain, bool) or not isinstance(gain, (int, float)):
@@ -267,7 +299,7 @@ def of_frame(header, table=None) -> Egain | None:
         return Egain(written, f"{SOURCE_HEADER} ({SOURCE_TABLE})")
     profile = profile_of_header(header)
     if gain is not None and profile is not None:
-        value = from_calibration(profile.sensor, gain)
+        value = from_calibration(profile.calibration_name, gain)
         if value is not None:
             return value
     if written is not None and SOURCE_CALIBRATION in comment:
@@ -284,7 +316,11 @@ def of_frame(header, table=None) -> Egain | None:
             return value
     if written is not None:
         return Egain(written, SOURCE_HEADER)
-    return None
+    if profile is None:
+        return None
+    if gain is None:
+        return Egain(1.0, SOURCE_UNKNOWN)
+    return live(int(gain), profile=profile)
 
 
 def _comment(header, key: str) -> str:
@@ -295,8 +331,6 @@ def _comment(header, key: str) -> str:
 
 
 def _warn_unverified(profile: TelescopeProfile, gain_setting, value: Egain) -> None:
-    if not profile.gain_measurements:
-        return
     try:
         key = (profile.key, int(gain_setting))
     except (TypeError, ValueError):
@@ -304,6 +338,26 @@ def _warn_unverified(profile: TelescopeProfile, gain_setting, value: Egain) -> N
     if key in _warned:
         return
     _warned.add(key)
+    if value.source == SOURCE_UNKNOWN:
+        logger.warning(
+            "e-/ADU at gain %s is not known for the %s: the magnitudes are measured, but their"
+            " errors and SNR are not reliable. Give ARGOS your photon-transfer file"
+            " (camera_calibration_%s.json)",
+            gain_setting,
+            profile.name,
+            profile.calibration_name.lower(),
+        )
+        return
+    if not profile.gain_measurements:
+        logger.warning(
+            "e-/ADU at gain %s is the %s's %.4g, unverified: the %s was never measured, so the"
+            " errors and SNR may be wrong by a large factor",
+            gain_setting,
+            value.source,
+            float(value),
+            profile.name,
+        )
+        return
     measured = ", ".join(str(m.gain) for m in profile.gain_measurements)
     logger.warning(
         "e-/ADU at gain %s is the %s's %.4g, unverified: the %s is measured at gain %s"

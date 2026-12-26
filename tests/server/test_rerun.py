@@ -835,3 +835,103 @@ def test_a_re_run_without_an_answer_from_gaia_says_so_s89(tmp_path, monkeypatch)
     wanted = [s for s in req.target_set.stars if s.source in ("vsx", "vsp")]
     result = rerun_module.BatchRun(req).run()
     assert result.stars_no_proper_motion == len(wanted) > 0
+
+
+def _name_telescope(session: Path, name: str, **cards) -> None:
+    for path in (session / "lights").glob("*.fit"):
+        with fits.open(path, mode="update") as hdul:
+            hdul[0].data = (hdul[0].data.astype(np.int32) + 1100).astype(np.uint16)
+            hdul[0].header.update({"TELESCOP": name, "AIRMASS": 1.2, "SITEELEV": 50.0, **cards})
+
+
+def _rerun_csvs(client, session: Path) -> dict[str, str]:
+    job = run_job(
+        client, client.post("/api/review/rerun", json={"session": str(session)}, headers=AUTH)
+    )
+    assert job["state"] == "done", job
+    out = Path(job["result"]["out_dir"])
+    return {p.name: p.read_text() for p in sorted(out.glob("*_XX_Test_*.csv"))}
+
+
+def test_a_re_run_does_not_depend_on_the_active_telescope_s90(rerun_client, monkeypatch):
+    """The black level, aperture, linearity limit and solve scale are the frames' own."""
+    from argos.core.hardware import active
+
+    session = make_session(rerun_client.root)
+    _name_telescope(session, "ZWO Seestar S30 Pro")
+    scales = []
+    monkeypatch.setattr(
+        rerun_module, "_frame_solver", lambda *a: scales.append(a[4].key) or (lambda green: WCS)
+    )
+    results, plans = [], []
+    for key in ("s30pro", "s50", "s50pro"):
+        rerun_client.hub.config.set_internal({"hardware.profile": key}, source="api")
+        assert active.profile().key == key
+        plan = rerun_client.post(
+            "/api/review/rerun/plan", json={"session": str(session)}, headers=AUTH
+        ).json()
+        plans.append(plan["params"])
+        results.append(_rerun_csvs(rerun_client, session))
+    assert len(results[0]) == 5
+    assert results[1] == results[0] and results[2] == results[0]
+    assert plans[1] == plans[0] and plans[2] == plans[0]
+    assert plans[0]["egain"] == pytest.approx(0.228)
+    assert scales == ["s30pro"] * 3
+
+
+@pytest.mark.parametrize(
+    ("telescope", "driver_said", "status", "merr_na", "warned"),
+    [
+        ("ZWO Seestar S50 Pro", False, "unknown", True, ["error_unknown"]),
+        ("ZWO Seestar S50 Pro", True, "unverified", False, ["error_unverified"]),
+        ("ZWO Seestar S30 Pro", True, "measured", False, []),
+    ],
+)
+def test_the_export_says_how_far_the_error_can_be_trusted_s90(
+    rerun_client, telescope, driver_said, status, merr_na, warned
+):
+    """An S50 Pro frame never takes the selected S30 Pro's gain, and its MERR is ``na`` or
+    warned about; the S30 Pro's own measurement replaces what its driver wrote."""
+    session = make_session(rerun_client.root)
+    _name_telescope(session, telescope)
+    for path in (session / "lights").glob("*.fit"):
+        with fits.open(path, mode="update") as hdul:
+            hdul[0].header["EGAIN"] = (0.8, "[e-/ADU] electron gain (driver)")
+            if not driver_said:
+                del hdul[0].header["EGAIN"]
+    name = "target_XX_Test_ir_000-AAA-001.csv"
+    rows = list(csv.DictReader(_rerun_csvs(rerun_client, session)[name].splitlines()))
+    assert [r["gain_status"] for r in rows] == [status] * 4
+    preview = rerun_client.post(
+        "/api/export/aavso/preview",
+        json={"source": {"kind": "import", "path": str(next(session.rglob(name)))}},
+        headers=AUTH,
+    ).json()
+    data = [ln.split(",") for ln in preview["head"].splitlines() if not ln.startswith("#")]
+    assert data and all((row[3] == "na") == merr_na for row in data)
+    assert [(w["code"], w["count"]) for w in preview["warnings"]] == [(c, 4) for c in warned]
+
+
+def test_one_anchor_does_not_leave_a_turning_field_behind_s91(tmp_path, monkeypatch):
+    """One anchor gives a shift, never a rotation: XX Cyg 2026-08-29 had apertures 7 px off
+    most of the field on every other frame, none flagged. Each such frame is solved."""
+    session, solutions = make_turning_session(tmp_path, n=5)
+    alone = TargetSet(object_name="XX Test")
+    for star in (TARGET, COMPS[0]):
+        alone.set_role(star)
+    corner = WCS.pixel_to_radec(5.0, 5.0)
+    off = []
+    real = rerun_module.measure_frame
+
+    def spy(green, wcs, *args, **kwargs):  # the tracker moves on: read it now
+        x, y = wcs.world_to_pixel_deg(corner[0] * 15.0, corner[1])
+        x0, y0 = solutions[green.tobytes()].world_to_pixel_deg(corner[0] * 15.0, corner[1])
+        off.append(math.hypot(x - x0, y - y0))
+        return real(green, wcs, *args, **kwargs)
+
+    monkeypatch.setattr(rerun_module, "measure_frame", spy)
+    paths = discover_light_frames(session, "XX Test").paths
+    request = _request(paths, tmp_path / "out", lambda g: solutions[g.tobytes()], alone)
+    result = BatchRun(request).run()
+    assert result.ok and len(off) == 5
+    assert max(off) < 0.5, off

@@ -89,6 +89,18 @@ class TestConnection:
         telescope.connect()
         assert telescope.equatorial_system == "topocentric-of-date"
 
+    @pytest.mark.parametrize(
+        ("latitude", "longitude", "kept"),
+        [(48.85, 2.35, (48.85, 2.35, 35.0)), (0.0, 0.0, None), (0.0, 2.35, (0.0, 2.35, 35.0))],
+    )
+    def test_a_site_of_zero_zero_is_not_a_place(
+        self, telescope, mock_scope, latitude, longitude, kept
+    ):
+        mock_scope.EquatorialSystem = 1
+        mock_scope.SiteLatitude, mock_scope.SiteLongitude = latitude, longitude
+        telescope.connect()
+        assert telescope._site == kept
+
     def test_connect_measures_clock_after_sync(self, telescope, mock_scope):
         telescope.connect()
         assert telescope.clock_error_seconds is not None

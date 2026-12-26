@@ -148,6 +148,11 @@ def parse_utc(text: Any) -> datetime:
     return value.astimezone(timezone.utc)
 
 
+def _ms(seconds: float | None) -> float | None:
+    """A duration of ``session.json``, to the millisecond."""
+    return round(float(seconds), 3) if seconds is not None else None
+
+
 def _hhmm(when: datetime) -> str:
     return when.astimezone(timezone.utc).strftime("%H:%M UTC")
 
@@ -1210,12 +1215,14 @@ class SequenceService:
         filter_actual = wheel_filter_name(wheel_handle, spec.wheel_filter, log)
         gain = int(spec.gain)
         times: dict[str, datetime] = {}
+        readout: list[float] = []  # when the image was ready, for the download's duration
 
         def on_start() -> None:
             times["start"] = self.clock()  # S36: just before StartExposure
 
         def on_readout() -> None:
             times["end"] = self.clock()  # S36: at ImageReady
+            readout[:] = [time.monotonic()]
             with hub._lock:
                 if hub._camera_state.owner == "sequence":
                     hub._set_camera(state="downloading")
@@ -1255,6 +1262,7 @@ class SequenceService:
                     light=spec.is_light,
                     on_start=on_start,
                 )
+                received = time.monotonic()
             except ExposureCancelled:
                 return False
             except (DeviceError, OSError, RuntimeError, ValueError) as exc:
@@ -1268,8 +1276,9 @@ class SequenceService:
             frame = FrameSettings(**{**frame.to_dict(), "started_utc": utc_iso(start)})
             seq = self._publish_frame(run, camera, pixels, frame, start, end, spec)
             ready_s = (times["end"] - times["start"]).total_seconds() if len(times) == 2 else None
+            download_s = received - readout[0] if readout else None
             record, path = self._save(
-                run, spec, pixels, start, end, filter_actual, gain, camera, ready_s
+                run, spec, pixels, start, end, filter_actual, gain, camera, ready_s, download_s
             )
             self._after_save(run, spec, seq, pixels, start, path, record, filter_actual)
             return True
@@ -1372,6 +1381,7 @@ class SequenceService:
         gain: int,
         camera: Any,
         ready_s: float | None = None,
+        download_s: float | None = None,
     ) -> tuple[FrameRecord, Path]:
         """The FITS and ``session.json`` of one sub (sequence_worker.py:378-439)."""
         metrics = fwhm = ecc = None
@@ -1403,6 +1413,7 @@ class SequenceService:
             gain,
         )
         path = folder / filename
+        writing = time.monotonic()
         try:
             FITSWriter.write(
                 arr,
@@ -1432,6 +1443,9 @@ class SequenceService:
             eccentricity=ecc,
             interval_s=spec.interval_s,
             cadence_s=spec.cadence_s,
+            ready_s=_ms(ready_s),
+            download_s=_ms(download_s),
+            save_s=_ms(time.monotonic() - writing),
         )
         self._append_session(run, start, record)
         return record, path

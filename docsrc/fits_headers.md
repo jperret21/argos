@@ -124,7 +124,7 @@ synchronised. `DATE-LOC` is the same instant in the computer's time zone.
 | Keyword | Meaning |
 |---|---|
 | `GAIN` | camera gain **setting**, the driver's dimensionless index, not a physical unit |
-| `EGAIN` | [e⁻/ADU] electron gain, with its source named in the comment |
+| `EGAIN` | [e⁻/ADU] electron gain, with its source named in the comment. Absent when it is not known (S50 Pro without a driver value or your own file) |
 | `GAIN_E` | [e⁻/ADU] electron gain (AAVSO alias) |
 | `EPERDN` | [e⁻/ADU] electron gain (alias) |
 | `RDNOISE` | [e⁻] read noise, measured with `EGAIN` (S30 Pro, or your photon-transfer file) or from the sensor reference; source in the comment. Absent when the sensor is not known (S50 Pro) |

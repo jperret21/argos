@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
+from argos.core.hardware.profile import TelescopeProfile
 from argos.core.imaging.metrics import arcsec_per_green_px
 from argos.core.imaging.platesolve import (
     FrameWCS,
@@ -39,6 +40,7 @@ def build_solve_settings(
     *,
     live: bool,
     mount_radec: tuple[float, float] | None = None,
+    profile: TelescopeProfile | None = None,
 ) -> SolveSettings:
     """Assemble :class:`SolveSettings` from config — the only place that does it.
 
@@ -47,7 +49,11 @@ def build_solve_settings(
     (common with the Seestar) doesn't permanently break auto-solving. The blind
     retry removes the hint and searches the whole sky, so the cadence is only
     affected when the hinted solve misses.
+
+    ``profile``: the telescope a saved frame names, whose field gives the scale hint
+    (S90); None: the active one.
     """
+    scale = profile.arcsec_per_green_px if profile is not None else arcsec_per_green_px()
     gh = int(green_shape[0])
     use_hint = bool(cfg_get("astrometry.use_scale_hint", True))
     ra_hint = mount_radec[0] if mount_radec is not None else None
@@ -67,7 +73,7 @@ def build_solve_settings(
         database_dir=str(cfg_get("astrometry.database_path", "") or "").strip(),
         search_radius_deg=radius,
         downsample=int(cfg_get("astrometry.downsample", 2)),
-        fov_hint_deg=(gh * arcsec_per_green_px() / 3600.0) if use_hint else None,
+        fov_hint_deg=(gh * scale / 3600.0) if use_hint else None,
         ra_hint_hours=ra_hint,
         dec_hint_deg=dec_hint,
         timeout_s=timeout,

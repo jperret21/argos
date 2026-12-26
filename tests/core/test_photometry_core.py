@@ -287,7 +287,7 @@ def test_lightcurve_csv_round_trip(tmp_path) -> None:
     path = tmp_path / "sub" / "photometry.csv"
     lc.to_csv(path)
     rows = list(csv.reader(path.open()))
-    assert rows[0][0] == "jd_utc" and rows[0][-1] == "suspect"
+    assert rows[0][0] == "jd_utc" and rows[0][-1] == "gain_status"
     assert "bjd_tdb" in rows[0]
     assert "suspect" in rows[0]  # the PSF-support flag reaches the export
     assert len(rows) == 3  # header + 2 points
@@ -1172,3 +1172,30 @@ def test_the_saturation_limit_is_the_profile_s_unless_the_observer_set_one(monke
     assert PhotometryParams.from_config(config.get).sat_adu == 42000
     config["hardware.overrides"] = {"linearity_max_adu": 39000}
     assert PhotometryParams.from_config(config.get).sat_adu == 39000
+
+
+def test_a_telescope_with_no_known_sensor_borrows_no_gain(tmp_path, monkeypatch, caplog) -> None:
+    """The S50 Pro took the IMX585's 1.723 e-/ADU without a word (review of 0.5.1)."""
+    import json
+
+    from argos.core.hardware import catalog
+    from argos.core.hardware import egain as camera_egain
+    from argos.core.imaging import imx585
+
+    monkeypatch.setattr(imx585, "_USER_CALIB_PATH", tmp_path / "camera_calibration.json")
+    monkeypatch.setattr(camera_egain, "_warned", set())
+    s50_pro = catalog.get("s50pro")
+    unknown = camera_egain.live(80, profile=s50_pro)
+    assert (unknown, unknown.source) == (1.0, camera_egain.SOURCE_UNKNOWN)
+    assert "not known" in caplog.text and "camera_calibration_s50pro.json" in caplog.text
+
+    caplog.clear()
+    assert camera_egain.live(100, driver=0.8, profile=s50_pro).source == "driver"
+    assert "unverified" in caplog.text
+
+    # the observer's own measurement comes first, for them too
+    (tmp_path / "camera_calibration_s50pro.json").write_text(
+        json.dumps({"80": {"egain": 0.1, "rdnoise": 3.0}})
+    )
+    own = camera_egain.live(80, driver=0.8, profile=s50_pro)
+    assert (own, own.source, own.read_noise_e) == (0.1, "s50pro PTC file", 3.0)

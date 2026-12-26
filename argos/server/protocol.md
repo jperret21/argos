@@ -3268,7 +3268,8 @@ and grows across passes):
    only when set, X2; `EGAIN` from `camera.egain_table`, else the driver,
    else the sensor reference, S42) plus `MNTMODE`, `FOCUSPOS`, `FOCTEMP`
    and `TREADY` (0.5.1), never overwriting; `session.json` rewritten, each frame with the
-   `interval_s` and `cadence_s` the plan asked for (0.5.1); `observation.json` written with the first frame when the
+   `interval_s` and `cadence_s` the plan asked for, and what it took (0.5.1, s): `ready_s`
+   (start command to image ready), `download_s`, `save_s` (the FITS write); `observation.json` written with the first frame when the
    plan has `metadata` (S5: Qt's bytes, `sequence_plan.observation_json`);
 9. `frame_saved` (`source: "sequence"`, `run_root`, `index`, `record`) and
    OK "Saved <file>  HFD=<hfd> FWHM=<fwhm>  stars=<n>" (Qt
@@ -4382,7 +4383,9 @@ AavsoPreview = {"source": Source, "object": string|null,
                 "recorder_flagged": int,           // rows written although the recorder flags them
                 "unverified_lock": int,            // (W7 fix) rows on a few-anchor frame (S56)
                 "flagged_points": [{"key", "index", "jd_utc", "mag", "mag_err", "flags"}],  // both, named
-                "warnings": [{"code": "airmass_wrong_site"|"recorder_flagged"|"unverified_lock",
+                "warnings": [{"code": "airmass_wrong_site"|"recorder_flagged"|"unverified_lock"
+                                     |"error_unknown"    // S90: MERR is "na", the camera's e-/ADU not known
+                                     |"error_unverified", // S90: MERR written, that e-/ADU never measured
                               "count": int, "message": string}],   // (W7 fix) shown with the glyph
                 "airmass": {"source": "csv"|"header",   // (S66) "header": AMASS is the header AIRMASS
                             "state": "ok"|"mismatch", "message": string|null},
@@ -4603,8 +4606,8 @@ RerunResult = {"out_dir": path, "folder": string, "source": Source,   // open it
   first readable frame (one aperture for the run), the tracker on the
   comparisons and checks, the S43 lock check (half the anchors seen at SNR
   5), a re-solve when the field is lost, S58's verification of a lock on 1
-  or 2 anchors (a solution of this frame or the previous one within 10 px,
-  else a re-solve, else the points flagged suspect), each frame's own
+  or 2 anchors (the frame's own solution, S91, else the previous frame's within
+  10 px, else the points flagged suspect), each frame's own
   e-/ADU (`frame_egain`, S41, S73; the fallback is Settings' table at the
   Camera gain, the profile's measurement, else the sensor reference, as
   `_engine_egain`; S74's exposure, airmass and height from each frame's header,

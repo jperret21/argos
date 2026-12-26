@@ -411,7 +411,7 @@ def _add_sensor_headers(
     rdnoise = sensor_models.lookup_read_noise(sensor, gain)
     rdnoise_source = f"{model.SENSOR_NAME} reference"
     measured_rn = getattr(egain, "read_noise_e", None)
-    calibrated_rn = camera_egain.calibration_read_noise(sensor, gain)
+    calibrated_rn = camera_egain.calibration_read_noise(hardware.profile().calibration_name, gain)
     if measured_rn:  # S73: measured with the e-/ADU, at the profile's black level
         rdnoise, rdnoise_source = float(measured_rn), egain_source
     elif calibrated_rn is not None:  # S73: the observer's own file, not the reference
@@ -419,9 +419,10 @@ def _add_sensor_headers(
     full_well = sensor_models.full_well_capacity(sensor, gain)
     eg = round(egain, 4)
     hdr["GAIN"] = (gain, "camera gain setting")
-    hdr["EGAIN"] = (eg, f"[e-/ADU] electron gain ({egain_source})")
-    hdr["EPERDN"] = (eg, "[e-/ADU] electron gain (alias)")
-    hdr["GAIN_E"] = (eg, "[e-/ADU] electron gain (AAVSO alias)")
+    if egain_source != camera_egain.SOURCE_UNKNOWN:
+        hdr["EGAIN"] = (eg, f"[e-/ADU] electron gain ({egain_source})")
+        hdr["EPERDN"] = (eg, "[e-/ADU] electron gain (alias)")
+        hdr["GAIN_E"] = (eg, "[e-/ADU] electron gain (AAVSO alias)")
     # An unnamed sensor (the S50 Pro's) takes no other sensor's values.
     if sensor or measured_rn or calibrated_rn is not None:
         hdr["RDNOISE"] = (round(rdnoise, 3), f"[e-] read noise ({rdnoise_source})")

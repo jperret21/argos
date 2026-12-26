@@ -133,6 +133,8 @@ def test_a_run_writes_the_qt_run_folder_and_reports_its_outcome(seq):
         "Dark Frame",
     ] * 2
     assert all(f["interval_s"] == 0.0 and f["cadence_s"] is None for f in session["frames"])
+    for f in session["frames"]:  # what each sub really took
+        assert f["ready_s"] >= 0.05 and f["download_s"] >= 0 and f["save_s"] > 0, f
     assert not (root / "observation.json").exists()  # no metadata, no file (as Qt)
     assert (root / "targets.json").exists() and (root / "photometry_selection.json").exists()
     with fits.open(root / "darks" / darks[0]) as hdul:
