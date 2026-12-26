@@ -334,3 +334,15 @@ export function samePlan(a: SequencePlan | null, b: SequencePlan | null): boolea
     });
   return norm(a) === norm(b);
 }
+
+/** What the plan's estimate counts, and where its time per frame comes from (S96). */
+export function estimateTitle(d: PlanDoc['derived']): string {
+  const s = `${Number(d.overhead_s.toFixed(1))} s`;
+  const why =
+    d.overhead_source === 'run'
+      ? `${s} per frame, measured on your last run with this telescope`
+      : d.overhead_source === 'profile'
+        ? `${s} per frame, seen on one telescope of this model; your first run will measure it`
+        : `${s} per frame, assumed`;
+  return `Exposure + interval + ${why}. A longer cadence counts instead. Filter moves and autofocus are not counted.`;
+}

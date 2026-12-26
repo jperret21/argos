@@ -72,6 +72,8 @@ class SessionLog:
     profile_mismatch: str = ""
     #: S94: the computer's clock minus true time, its source and when; None: not checked.
     clock: dict | None = None
+    #: S96: the telescope profile's key, or "simulator": whose frame times these are.
+    telescope: str = ""
 
     def add(self, record: FrameRecord) -> None:
         """Append a frame record."""
@@ -104,6 +106,7 @@ class SessionLog:
             "observer": self.observer,
             **({"profile_mismatch": self.profile_mismatch} if self.profile_mismatch else {}),
             **({"clock": self.clock} if self.clock else {}),
+            **({"telescope": self.telescope} if self.telescope else {}),
             "summary": self.summary(),
             "frames": [asdict(f) for f in self.frames],
         }

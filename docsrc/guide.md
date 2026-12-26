@@ -289,7 +289,9 @@ set**.
    and **Dither** (equatorial mounts only). **Insert** adds a row, **⌘D**
    duplicates it, **Delete** removes it (with Undo). A value out of range is
    kept as typed and listed as an issue with the reason, never cut silently.
-   The **Duration** column and the end time are estimates: leave margin.
+   The **Duration** column and the end time are estimates: leave margin. A frame costs
+   more than its exposure; ARGOS measures how much on your last run with this telescope
+   (about 11 s on an S30 Pro before the first run).
 5. **Run options**: **Object (FITS)** is the scientific identifier written to
    `OBJECT`, into the file names and into the target set; it is *not* the
    session name. **Repeat**, **Autofocus every** N frames, **End of run**

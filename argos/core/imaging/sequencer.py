@@ -209,22 +209,24 @@ def light_filters_warning(plan: SequencePlan) -> str | None:
 _FRAME_OVERHEAD_S = 3.0
 
 
-def estimated_duration_s(plan: SequencePlan) -> float:
+def estimated_duration_s(plan: SequencePlan, overhead_s: float | None = None) -> float:
     """Rough pre-run duration: exposures + intervals + per-frame overhead.
 
     Autofocus passes and filter moves are not counted — the estimate is a
     floor, shown before the run so the user can sanity-check the night.
+
+    ``overhead_s`` (S96): what a frame of this telescope is known to take on top of
+    its exposure. A cadence shorter than the frame takes cannot be held, so the frame
+    counts then. None: 3 s, and the cadence as asked.
     """
-    per_pass = sum(
-        s.count
-        * (
-            s.cadence_s
-            if s.cadence_s is not None
-            else s.exposure_s + s.interval_s + _FRAME_OVERHEAD_S
-        )
-        for s in plan.steps
-        if s.enabled and s.count > 0
-    )
+    extra = _FRAME_OVERHEAD_S if overhead_s is None else overhead_s
+
+    def frame_s(s: SequenceStep) -> float:
+        if s.cadence_s is None:
+            return s.exposure_s + s.interval_s + extra
+        return s.cadence_s if overhead_s is None else max(s.cadence_s, s.exposure_s + extra)
+
+    per_pass = sum(s.count * frame_s(s) for s in plan.steps if s.enabled and s.count > 0)
     return per_pass * max(1, plan.repeat)
 
 

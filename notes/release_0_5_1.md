@@ -188,3 +188,16 @@ solution, over the measured stars: 5.4 to 0.3 green px (XX Cyg 2026-08-29 050148
 5.9 to 0.2 (XX Cyg 2026-09-07 040723Z, 24 subs). A solve takes about 0.1 s on the test computer.
 **Limits.** Replayed, not yet seen on the telescope. Curves recorded live before this fix keep
 their error: re-run those sessions.
+
+## S96: a plan's duration uses the time a frame really takes
+
+**What was wrong.** The estimate added 3 s per frame to the exposure. An S30 Pro took about 11 s
+on 2026-12-26 (20 darks, median 11.2 s), so a run of 10 s frames lasted 1.6 times longer than
+announced, and a transit's 13 s cadence could not be held without the plan saying so.
+**What changed.** The time per frame is measured on the newest recorded run of the same
+telescope. Before the first one it is 11 s for an S30 Pro and 3 s for other telescopes. A
+cadence shorter than a frame takes counts as the frame's time. The estimate's tooltip says which
+figure is used. `session.json` names the telescope; simulated runs are left out.
+**Limits.** The 11 s come from one telescope on one Wi-Fi network. Runs recorded before this
+version are not used: they do not name the telescope. Autofocus and filter moves are still not
+counted.

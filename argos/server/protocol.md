@@ -2842,6 +2842,8 @@ PlanRecord = {"plan": Plan,
               "derived": {"total_frames": int,       // sequencer.total_frames
                           "estimate_s": number,      // sequencer.estimated_duration_s
                           "per_step_s": [number],    // one pass, 0 for a step that does not run
+                          "overhead_s": number,      // 0.5.1: seconds per frame on top of the exposure
+                          "overhead_source": "run"|"profile"|"default",
                           "start_utc": string,       // start_at_utc when in the future, else now
                           "end_utc": string,         // start_utc + estimate_s, at most stop_at_utc
                           "stop_at_utc": string|null},   // S92: metadata.stop_at_utc still ahead
@@ -2894,8 +2896,12 @@ Qt defaults before any camera. Filter names: the wheel's slots when it is
 connected, else the telescope profile's slots (warning only), else Qt's
 defaults `IR`, `LP`, `Dark` (warning only). `derived` is computed on the
 plan as typed, with the core's own `max(1, repeat)` and `count > 0` rules;
-`per_step_s[i]` = count × (cadence, else exposure + interval + 3 s) for an
-enabled step, 0 otherwise.
+`per_step_s[i]` = count × (cadence, else exposure + interval + `overhead_s`) for
+an enabled step, 0 otherwise. `overhead_s` (S96, `argos/server/frame_time.py`):
+the median of the newest recorded run of this telescope (`run`: `session.json`
+`telescope`, at least 3 timed frames, simulated runs left out), else 11 s for an
+S30 Pro (`profile`), else 3 s (`default`). With `run` or `profile`, a cadence
+shorter than exposure + `overhead_s` counts as the latter: it cannot be held.
 
 - **Object** (Q-P1): one object per plan, shared with Observe. A `PUT`
   whose non-empty `object_name` differs from the observation's sets the
@@ -3172,8 +3178,8 @@ Check         = {"id": string, "level": "ok"|"note"|"block", "message": string,
 ```
 
 - `Plan` and `Step` are the plan half's records.
-- `cadence_s` is the step's `cadence_s`, else `exposure_s + interval_s + 3`
-  (the 3 s per-frame overhead of `estimated_duration_s`). `observed_cadence_s`
+- `cadence_s` is the step's `cadence_s`, else `exposure_s + interval_s +`
+  the plan's `overhead_s` (S96), as it was when the run was asked. `observed_cadence_s`
   is the median start-to-start interval (DATE-OBS) of the last 10 subs of
   the step, a pause or an autofocus in between excluded; `null` before two
   subs. RunCard's "last-frame age against cadence" is `now − last_frame_utc`
@@ -3272,7 +3278,7 @@ and grows across passes):
    else the sensor reference, S42) plus `MNTMODE`, `FOCUSPOS`, `FOCTEMP`
    and `TREADY` (0.5.1), never overwriting; `session.json` rewritten, each frame with the
    `interval_s` and `cadence_s` the plan asked for, and what it took (0.5.1, s): `ready_s`
-   (start command to image ready), `download_s`, `save_s` (the FITS write); `observation.json` written with the first frame when the
+   (start command to image ready), `download_s`, `save_s` (the FITS write), and at the top the `telescope` (profile key, or `simulator`); `observation.json` written with the first frame when the
    plan has `metadata` (S5: Qt's bytes, `sequence_plan.observation_json`);
 9. `frame_saved` (`source: "sequence"`, `run_root`, `index`, `record`) and
    OK "Saved <file>  HFD=<hfd> FWHM=<fwhm>  stars=<n>" (Qt
