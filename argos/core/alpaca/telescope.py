@@ -198,7 +198,10 @@ class Telescope:
             try:
                 latitude = float(self._scope.SiteLatitude)
                 longitude = float(self._scope.SiteLongitude)
-                if -90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0:
+                if latitude == 0.0 and longitude == 0.0:
+                    # what a driver answers when its site was never set, not a place
+                    logger.info("Mount site 0/0: not set; using geocentric apparent coordinates")
+                elif -90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0:
                     try:
                         elevation = float(self._scope.SiteElevation)
                     except Exception:

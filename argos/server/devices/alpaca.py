@@ -265,6 +265,7 @@ class AlpacaMount:
         ``Telescope.connect`` reads them only for a topocentric driver and keeps
         them private (``_site``); otherwise they are read here, once, from the
         alpyca device. Several Seestar firmwares do not expose them: ``None``.
+        So is exactly 0/0, what a driver answers when its site was never set.
         """
         site = getattr(self._scope, "_site", None)
         if site is not None:
@@ -282,6 +283,9 @@ class AlpacaMount:
             logger.info("Mount site unavailable: %s", exc)
             return None
         if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
+            return None
+        if latitude == 0.0 and longitude == 0.0:
+            logger.info("Mount site 0/0: not set in the driver, not compared with Settings")
             return None
         try:
             elevation: float | None = float(device.SiteElevation)
