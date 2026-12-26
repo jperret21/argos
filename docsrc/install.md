@@ -109,15 +109,19 @@ internet during the night: see {doc}`field_connectivity`.
 ## 2. Install ASTAP and a star database
 
 ARGOS does not bundle a plate solver, and without one it cannot identify a
-field, so it cannot do photometry. [ASTAP](https://www.hnsky.org/astap.htm) is
-free.
+field, so it cannot do photometry. [ASTAP](https://www.hnsky.org/astap.htm), by
+Han Kleijn, is free (MPL 2.0).
 
-**Two separate downloads, and you need both:**
+**The short way: Settings › Plate solving › Install ASTAP.** One press downloads
+the program and its D05 star database (about 100 MB) from the ASTAP project, and
+puts them where ARGOS finds them. Do it at home: the Seestar's own Wi-Fi has no
+internet.
+
+**By hand, you need two separate downloads:**
 
 1. the ASTAP program for your platform;
-2. one **star database**. ARGOS can fetch it: **Settings › Plate solving ›
-   Download star database** installs D05 (about 100 MB) where ARGOS finds it.
-   Do it at home: the Seestar's own Wi-Fi has no internet.
+2. one **star database**. With the program alone installed, the same page offers
+   **Download star database** (D05).
 
 ```{admonition} Installing one yourself? D50.
 :class: important

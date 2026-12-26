@@ -656,6 +656,8 @@ export interface CrashReports {
 /** GET /api/astrometry/astap (A81). */
 export interface AstapState {
   astap: string | null;
+  /** No ASTAP found, and the server can install one for this computer. */
+  installable: boolean;
   configured: string;
   configured_found: boolean;
   database_dir: string | null;

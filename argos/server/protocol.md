@@ -638,6 +638,7 @@ unless stated, and never blocks the event loop.
 | GET | `/api/fs/list?path=&kind=&ext=&counts=&hidden=` | — | Listing | A11 |
 | GET | `/api/sessions?offset=&limit=` | — | SessionPage | A67 (list only) |
 | GET | `/api/astrometry/astap?path=&database_path=&database=` | — | AstapState | A81 |
+| POST | `/api/astrometry/astap/install` | — | `202 {"job_id", "job"}` (job `astap_install`) | first run |
 | POST | `/api/astrometry/star-database` | — | `202 {"job_id", "job"}` (job `star_database`) | first run |
 | POST | `/api/site/search` | `{"query": string}` | `202 {"job_id", "job"}` (job `site_search`) | A82 |
 | GET | `/api/caches` | — | `{"caches": [Cache, …]}` | A83 |
@@ -873,6 +874,7 @@ CrashReports = {"directory": path|null,
 GET /api/astrometry/astap?path=<exe>&database_path=<folder>&database=<set>   // each defaults to the config's
 
 AstapState = {"astap": path|null,                 // the binary ASTAP would run
+              "installable": bool,                // none found, and POST …/astap/install has a build for this computer
               "configured": string,               // the path asked about ("" = auto-detect)
               "configured_found": bool,           // that path is an existing file
               "database_dir": path|null,          // the folder of star files used
@@ -891,13 +893,27 @@ Port of `ConfigurationPage._refresh_astap_status`
 together (S24). It only looks at the filesystem (no ASTAP
 run), so the form can call it on every committed change.
 
+### ASTAP install
+
+`POST /api/astrometry/astap/install` (no body) starts a cancellable job of kind
+`astap_install`; one at a time (`409 busy`). Only when the observer asks, it downloads
+ASTAP's command-line program (MPL 2.0, the author's own build, 1 MB) from the ASTAP project
+on SourceForge and places it at `~/.local/share/astap/astap_cli`, which detection searches
+after every other location. When no star database is found, the same job then installs D05
+as below. Builds: macOS arm64 (2026.09.01) and Linux x86-64 (2025.07.16), each with its
+size and SHA-256 pinned; any other computer fails with `unsupported_platform`.
+
+Stages, failures and cancel are the star database's. The program is placed before D05 is
+fetched: if D05 then fails or is cancelled, ASTAP stays installed. Result `{"astap": path,
+"version": string, "database": <star database result>|null}`.
+
 ### Star database download
 
 `POST /api/astrometry/star-database` (no body) starts a cancellable job of
 kind `star_database`; one at a time (`409 busy`). It downloads ASTAP's D05 set
 (102 MB) from the ASTAP project on SourceForge, only when the observer asks,
 and installs its 1476 files in `~/.local/share/astap`, a folder ASTAP
-detection already searches. The ASTAP program itself is not installed.
+detection already searches.
 
 | `stage` | done / total | |
 |---|---|---|

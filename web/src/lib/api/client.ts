@@ -549,6 +549,11 @@ export class ArgosClient {
     return this.request('GET', `/api/astrometry/astap${qs ? `?${qs}` : ''}`, undefined, options);
   }
 
+  /** Starts the cancellable `astap_install` job: the ASTAP program, and D05 if no star database is found. */
+  startAstapInstall(options?: RequestOptions): Promise<{ job_id: string; job: JobWire }> {
+    return this.request('POST', '/api/astrometry/astap/install', undefined, options);
+  }
+
   /** Starts the cancellable `star_database` job: ASTAP's D05 set, 102 MB, from the ASTAP project. */
   startStarDatabase(options?: RequestOptions): Promise<{ job_id: string; job: JobWire }> {
     return this.request('POST', '/api/astrometry/star-database', undefined, options);

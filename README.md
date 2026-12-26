@@ -92,9 +92,9 @@ Release packages are attached to the
   Linux desktop. Validate it on the actual field
   computer before relying on it for a session.
 
-ARGOS does not bundle ASTAP. Install [ASTAP](https://www.hnsky.org/astap.htm)
-and an appropriate star database separately, then set both in
-**Settings › Plate solving**.
+ARGOS does not bundle [ASTAP](https://www.hnsky.org/astap.htm). From 0.5.1,
+**Settings › Plate solving › Install ASTAP** downloads the program and a star
+database; with 0.5.0, install both separately, then set them there.
 
 ## Run from source
 
