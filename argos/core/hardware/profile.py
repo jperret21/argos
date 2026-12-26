@@ -127,6 +127,12 @@ class TelescopeProfile:
     # -- derived ---------------------------------------------------------
 
     @property
+    def calibration_name(self) -> str:
+        """What the observer's photon-transfer file is named after: the sensor, else the
+        profile when the sensor is not known (``camera_calibration_s50pro.json``)."""
+        return self.sensor or self.key
+
+    @property
     def focal_ratio(self) -> float:
         """f/number — computed, never stored, so it cannot contradict the optics."""
         if self.aperture_mm <= 0:

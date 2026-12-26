@@ -74,7 +74,7 @@ so in its result (`stars_no_proper_motion`).
 | Mount mode | read at connect only: EQ to alt-az in the Seestar app left the star tracker without rotation | read again every 30 s |
 | Saturation flag | the Qt app's copy of the limit, whatever the telescope | the observer's limit, else the telescope profile's |
 | Bayer layout | the green plane assumed GRBG or GBRG | RGGB and BGGR files lose their first column, which puts green where it is read |
-| S50 Pro | taken for an S30 Pro (same 3840×2160) | its own profile, not validated: published optics, gain and noise not measured |
+| S50 Pro | taken for an S30 Pro (same 3840×2160) | its own profile, not validated: published optics, no gain or noise taken from another sensor. Its error bars are not reliable until its gain is measured, and the log says so |
 | Wrong telescope profile | a warning; the run started all the same | the run is refused until the right telescope is chosen or "Run anyway" is pressed, which `session.json` records |
 | Closed arm | the mount took the move | jog, GoTo and Center refused |
 | Jog | a second jog refused as a GoTo (live) | accepted (live) |

@@ -313,7 +313,9 @@ order ({mod}`argos.core.hardware.egain`):
    other scaled gain is logged "scaled, not measured"); a scaled gain uses the
    measured read noise too;
 4. the driver's `ElectronsPerADU`;
-5. the sensor reference curve.
+5. the sensor reference curve. The S50 Pro has none, its sensor not being confirmed:
+   without 1-4 its e⁻/ADU is not known, the log says so, and its error bars and SNR
+   are not reliable. Its own photon-transfer file is `camera_calibration_s50pro.json`.
 
 That value is what goes into `EGAIN` in the FITS header, with its source in the
 comment, and the measured read noise into `RDNOISE`. A **saved frame**, opened
